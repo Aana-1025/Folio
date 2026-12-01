@@ -1,0 +1,21 @@
+{
+  "name": "folio-pdf-server",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Antara Utane",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.js",
+    "dev": "node --watch --env-file-if-exists=.env index.js",
+    "test": "node --test test/*.test.js",
+    "eval": "node eval.js"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "multer": "2.5.0",
+    "pdf-parse": "2.4.5"
+  }
+}
