@@ -12,7 +12,10 @@ export function chunkPages(pages, size = 920, overlap = 140) {
     const blocks = [];
     for (const line of text.split(/\n/).map(normalize).filter(Boolean)) {
       const last = blocks.at(-1);
-      if (last && !/[.!?:]$/.test(last) && (/^\p{Ll}/u.test(line) || last.length >= 45))
+      // Command-reference PDFs put each command on its own line above its description.
+      const isCommand =
+        /^(?:git|npm|pip|docker|kubectl|yarn|cargo|python|curl|node|go) [a-z-]+(?: |$)/.test(line);
+      if (!isCommand && last && !/[.!?:]$/.test(last) && (/^\p{Ll}/u.test(line) || last.length >= 45))
         blocks[blocks.length - 1] += ' ' + line;
       else blocks.push(line);
     }

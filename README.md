@@ -65,11 +65,28 @@ I wanted to be able to miss a question, see the sentence I forgot and try it aga
 2. Flip through **Flashcards** and mark what you got right. Tap the page number to check an answer or **Note** to keep the quote.
 3. Take a **Quiz** of up to ten questions. Choose an answer or type the missing words. Retry the ones you missed, even after reopening the PDF.
 
-The cards use sentences from your PDF. A very short or messy scan may give you few cards. Typed answers work best with the words from the page. I save your card ratings in this browser. For a second device, use **Notebook → Take notes to another device**. Back up your notes and progress to a folder you trust, then merge that file with the same PDF open. The backup includes study prompts and may contain private text. This transfer is manual.
+The cards use sentences from your PDF. A very short or messy scan may give you few cards. Typed answers work best with the words from the page. I save your card ratings in this browser. If you prefer a manual backup, use **Notebook → Take notes to another device**.
+
+## When a sentence needs a little more time
+
+Click **Explain** beside an answer or a revealed flashcard. You can also select a sentence in the PDF or type *“Explain when I get my money back in simple words”* in the sample. Folio keeps the original in view, breaks out conditions, amounts or deadlines, and offers a little recall question when it can. Try the links beneath the explanation to see what the surrounding pages add.
+
+MiniLM can find related passages on your device. Where the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api) is available, **Explain simply** and **Step by step** can also write a short explanation from the selected passage. Your browser may need a separate model download. Folio checks for some changed numbers and reversed restrictions. Please double-check the wording on the cited page. These checks can miss mistakes.
+
+## Take your notebook with you
+
+I like keeping the PDF on my laptop and revising on another device. Sync is optional for each PDF. Open the **same PDF file** on each device and choose **Notebook → Automatic cloud sync**. Pick one method on both devices.
+
+- **Choose synced folder** in a browser that supports directory access. Pick the same private OneDrive, Dropbox or Google Drive folder on each computer. Your drive app moves the files between computers. You may need to grant folder access again after a restart.
+- **Connect account** with a [remoteStorage](https://remotestorage.io/) address. Approve Folio at your provider. Sign in there, never in Folio.
+
+While the document is open, Folio saves edits automatically and checks for changes every 5 seconds for folders or 20 seconds for accounts. Offline changes stay in your browser. Reopen the document to resume. Simultaneous note edits are kept side by side. Each card keeps its latest rating.
+
+**What gets shared** includes notes, quoted text, study prompts, ratings and a file fingerprint. Sync files are readable by anyone with access to that storage. The PDF itself, chats and stars stay outside sync. Disconnecting or deleting a local PDF leaves your saved copies in the provider or folder. Remove those separately when you no longer want them.
 
 ## How it works
 
-The public site searches on your device. It checks the subject, units and conditions before showing a passage, and can show a general rule alongside an exception. Try selecting a sentence in the reader and choosing **Explain simply** for some common plain-language substitutions. I recommend checking the original wording, especially with technical terms.
+The public site searches on your device. It checks the subject, units and conditions before showing a passage, and can show a general rule alongside an exception.
 
 **Optional on-device semantic search** uses [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) with [Transformers.js](https://github.com/huggingface/transformers.js) to rerank up to 48 candidate passages. The first use loads about 46 MB from the same site. If it fails, keyword search still works. The Pages build downloads a pinned model revision and [checks the files](client/model-assets.mjs) before publishing. Both the model and Transformers.js use Apache 2.0.
 
@@ -118,7 +135,8 @@ The original demo worked beautifully with the exact questions I wrote for it. Th
 | Harbor Bikes evaluation | 15/15 |
 | Correct passage and page across ten extra synthetic PDFs | 80/80 |
 | Unsupported questions declined on those PDFs | 20/20 |
-| Browser flows | 5/5 local server · 6/6 Pages |
+| Questions across five public PDFs | 15/15 cited · 5/5 declined |
+| Browser suite with public fixtures | 15/15 local server · 16/16 Pages |
 
 These are small, repeatable checks. They don't measure accuracy on arbitrary PDFs or a live model. I wrote up the [method and limitations](docs/evaluation.md).
 

@@ -78,6 +78,10 @@ test('rank passages locally with the optional MiniLM model', async ({ page, base
   await button('How much is the deposit?').click();
   await expect(page.getByRole('log')).toContainText('$25', { timeout: 15000 });
   await expect(page.getByRole('log')).not.toContainText(/unavailable/i);
+  await button('Explain').click();
+  await expect(page.locator('.coach')).toContainText('Connections found with MiniLM', {
+    timeout: 15000,
+  });
   expect(urls.some((u) => u.endsWith('.onnx'))).toBe(true);
   expect(urls.filter((u) => !u.startsWith('GET ' + baseURL))).toEqual([]);
 });

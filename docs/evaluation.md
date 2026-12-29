@@ -24,3 +24,23 @@ All ten PDFs share a simple layout and the questions are visible during developm
 The 14 Harbor Bikes challenge cases run inside `npm test --prefix server`. They include contradictory amounts from a model stub, paraphrases, a short answer and a two-part question. The campus tests add 22 cases covering similar equipment, timing exceptions, contradictory prices, follow-ups, citations and abstentions. One test gives an incorrect passage a deliberately high similarity score. The Pages browser test also loads the real quantized model and checks that requests stay on the site. It does not measure the model's accuracy across domains.
 
 The Playwright tests exercise the real viewer, mobile layout, notes, persistence, deletion, comparison, Markdown export, revision notes, flashcards, quiz feedback, missed-question review, backups and page search.
+
+## Real PDF checks
+
+I ran [the browser tests](../client/e2e/public.spec.mjs) on these public documents. Save them outside the repository using the names below to repeat the checks.
+
+| File | Document | What I looked for |
+| --- | --- | --- |
+| `attention.pdf` | [Attention Is All You Need](https://arxiv.org/pdf/1706.03762) | Model layers, optimizer and training steps |
+| `bert.pdf` | [BERT](https://aclanthology.org/N19-1423.pdf) | A masked-token percentage split across lines, corpus size and chip counts |
+| `git.pdf` | [GitHub Git Cheat Sheet](https://education.github.com/git-cheat-sheet-education.pdf) | Commands paired with explanations and the staged flag |
+| `hubble.pdf` | [NASA’s Hubble overview](https://www.nasa.gov/wp-content/uploads/2015/02/hst_overview_fact_sheet.pdf) | Launch, orbit count and physical length |
+| `resnet.pdf` | [Deep Residual Learning for Image Recognition](https://arxiv.org/pdf/1512.03385) | Several datasets, batch size and momentum |
+
+On my first pass, seven of the first 16 questions missed the required evidence. The fifth paper then showed that a question about image counts could have multiple answers. I adjusted search and turned all 20 prompts into regression checks. Each of the 15 supported questions must return the expected phrase, open the expected page and show a highlight. The five unsupported questions must get an insufficient-evidence message. These are examples used in development. They don’t predict performance across all PDFs.
+
+Run the normal build steps from the README first. From `client/`, set `FOLIO_PDF_DIR` to the absolute folder containing those five files and run `npx playwright test`. To test Pages, build it first and also set `FOLIO_PAGES=1`. The public documents are optional, downloaded separately and excluded from routine CI.
+
+### What was simulated
+
+The [sync test](../client/e2e/sync.spec.mjs) opens two isolated browser profiles. A simulated remoteStorage service handles discovery, authorization, uploads and downloads. Folder tests use the browser’s private file system. These checks cover Folio's side of sync, without signing into a real cloud account. The [coach tests](../client/e2e/coach.spec.mjs) simulate the browser language model, including a response with an incorrect number. MiniLM runs for real in the Pages tests. The suite does not measure the quality of a particular browser’s generated explanations.

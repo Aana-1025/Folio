@@ -16,7 +16,7 @@ import { summarize } from '../../server/src/search.js';
 import { cardsFor, choicesFor, sameAnswer } from './deck';
 import './study.css';
 
-function Recall({ deck, quiz, status, rate, open, save }) {
+function Recall({ explain, deck, quiz, status, rate, open, save }) {
   const [items, setItems] = useState(() => deck.slice(0, quiz ? 10 : 40));
   const [position, setPosition] = useState(0),
     [missed, setMissed] = useState([]),
@@ -139,6 +139,10 @@ function Recall({ deck, quiz, status, rate, open, save }) {
                 Page {card.page}
                 <ArrowUpRight />
               </button>
+              <button onClick={() => explain(card)}>
+                <Sparkles />
+                Explain
+              </button>
               <button onClick={() => save(card)}>
                 <Plus />
                 Note
@@ -168,7 +172,7 @@ function Recall({ deck, quiz, status, rate, open, save }) {
   );
 }
 
-export default function Study({ chunks, source, open, save, status, rate, tab, setTab }) {
+export default function Study({ explain, chunks, source, open, save, status, rate, tab, setTab }) {
   const [style, setStyle] = useState('quick'),
     [first, setFirst] = useState(1),
     [last, setLast] = useState(source.pageCount),
@@ -273,6 +277,7 @@ export default function Study({ chunks, source, open, save, status, rate, tab, s
                       Page {citation.page}
                       <ArrowUpRight />
                     </button>
+                    <button onClick={() => explain(citation)}>Explain</button>
                     <button title="Add to notebook" onClick={() => save(citation)}>
                       <NotebookPen />
                       Save
@@ -285,6 +290,7 @@ export default function Study({ chunks, source, open, save, status, rate, tab, s
       ) : (
         <>
           <Recall
+            explain={explain}
             key={[tab, first, last, Boolean(review)].join('-')}
             deck={review || deck}
             quiz={tab === 'Quiz'}

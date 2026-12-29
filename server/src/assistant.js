@@ -121,7 +121,10 @@ export async function answerQuestion({
       fallbackReason = 'The answer model was unavailable. Source excerpts were used.';
     }
   }
-  const expanded = question.replace(/\bpuncture\b/gi, 'flat tire');
+  const expanded = question
+    .replace(/^explain\s+(?:to me\s+)?/i, '')
+    .replace(/\s+in (?:simple|plain) (?:words|english|terms)[?.!]*$/i, '')
+    .replace(/\bpuncture\b/gi, 'flat tire');
 
   const meta = { ...base(), mode: 'extractive', ...(fallbackReason && { notice: fallbackReason }) };
   const parts = expanded.split(/\s+and\s+(?=when\b|how\b|what\b|where\b|who\b|why\b)/i).slice(0, 4);

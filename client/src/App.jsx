@@ -29,7 +29,9 @@ import '@fontsource-variable/nunito';
 import { GraduationCap, PanelLeft, ThumbsUp, ThumbsDown, Sparkles, Files } from 'lucide-react';
 import Study from './Study';
 import NotebookSync from './NotebookSync';
-import { simplify } from './deck';
+import CloudSync from './Cloud';
+import Coach from './Coach.jsx';
+import { remote, forgetFolder } from './sync';
 const Finder = lazy(() => import('./Finder'));
 const Viewer = lazy(() => import('./PdfViewer'));
 function read(k, initial) {
@@ -72,7 +74,7 @@ function download(name, text) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-function Turn({ turn, open, source, pending, bookmark, marked }) {
+function Turn({ turn, open, source, pending, bookmark, marked, explain }) {
   const [vote, setVote] = useState(() => read('vote' + source?.id + turn.createdAt, 0));
   function feedback(value) {
     const next = vote === value ? 0 : value;
@@ -105,6 +107,10 @@ function Turn({ turn, open, source, pending, bookmark, marked }) {
                 <FileText />
                 Page {citation.page}
                 <ArrowUpRight />
+              </button>
+              <button className="why" onClick={() => explain(citation)}>
+                <Sparkles />
+                Explain
               </button>
               {turn.mode === 'model' && (
                 <details>
@@ -221,6 +227,16 @@ export default function App({ initial }) {
       run('Preparing pages…', async (signal) =>
         launch(await request(workspacePath(source.id) + '/study', { signal })),
       );
+  }
+  function explain(c) {
+    setSelected(c);
+    setSelection('');
+    prepare('explain');
+  }
+  function restore(n, r) {
+    notes(n);
+    setRatings(r);
+    save('study' + source.id, r);
   }
   function rate(key, value) {
     const next = { ...ratings, [key.id]: value };
@@ -364,6 +380,25 @@ export default function App({ initial }) {
       }
     });
   }
+  // OAuth returns to the original tab. Resume just the selected document.
+  useEffect(() => {
+    let id;
+    try {
+      id = sessionStorage.getItem('folio-connect');
+    } catch {
+      return;
+    }
+    if (!id) return;
+    sessionStorage.removeItem('folio-connect');
+    remote()
+      .then(() => request(workspacePath(id)))
+      .then((data) => {
+        show(data.document, data.turns);
+        setDrawer('notes');
+      })
+      .catch(() => setError('Could not reconnect. Open your PDF to retry.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   function remove() {
     run('Deleting…', async () => {
       await request(workspacePath(source.id), { method: 'DELETE' });
@@ -371,6 +406,8 @@ export default function App({ initial }) {
       save('note' + source.id, null);
       save('stars' + source.id, null);
       save('study' + source.id, null);
+      localStorage.removeItem('sync:' + source.id);
+      forgetFolder(source.id).catch(() => {});
       for (const t of turns) localStorage.removeItem('vote' + source.id + t.createdAt);
       show();
     });
@@ -404,7 +441,20 @@ export default function App({ initial }) {
             (msg) => setStage(doc.id === source.id ? msg : 'Checking ' + doc.name + '…'),
           );
         const result = await send(source);
-        if (result.claims?.length) setTarget({ ...result.claims[0].citation, active: false });
+        if (result.claims?.length) {
+          const citation = result.claims[0].citation;
+          setTarget({ ...citation, active: false });
+          if (!compare.length && /^explain\b/i.test(q)) {
+            const passages = chunks.length
+              ? chunks
+              : await request(workspacePath(source.id) + '/study', { signal }).catch(() => null);
+            if (passages) {
+              setSelected(citation);
+              setChunks(passages);
+              setDrawer('explain');
+            }
+          }
+        }
         if (compare.length) {
           const rows = [{ doc: source, answer: result }];
           for (const doc of compare) {
@@ -584,7 +634,9 @@ export default function App({ initial }) {
             <div className="peek">{cat}</div>
             <h2>Open a document</h2>
             <p>PDF up to 10 MB and 100 pages</p>
-            {import.meta.env.MODE === 'pages' && <p>Your PDFs and chats stay in this browser.</p>}
+            {import.meta.env.MODE === 'pages' && (
+              <p>Your PDFs and chats stay in this browser. Sync notes only if you choose.</p>
+            )}
             <button
               className={'drop ' + (drag ? 'drag' : '')}
               disabled={!!busy}
@@ -678,6 +730,7 @@ export default function App({ initial }) {
             </div>
             {study ? (
               <Study
+                explain={explain}
                 chunks={chunks}
                 source={source}
                 open={open}
@@ -715,6 +768,7 @@ export default function App({ initial }) {
                         )}
                       <Turn
                         turn={t}
+                        explain={explain}
                         source={source}
                         open={open}
                         bookmark={() => star(t)}
@@ -855,9 +909,7 @@ export default function App({ initial }) {
               </button>
               <button
                 onClick={() => {
-                  setSelected(selection);
-                  setSelection('');
-                  menu('explain');
+                  explain({ quote: selection, page: target.page });
                 }}
               >
                 Explain simply
@@ -884,7 +936,7 @@ export default function App({ initial }) {
                 {
                   library: 'Library',
                   finder: 'Browse pages',
-                  explain: 'In simpler words',
+                  explain: 'Study this passage',
                   delete: 'Delete PDF?',
                   notes: 'Notebook',
                   results: 'Compare sources',
@@ -910,36 +962,28 @@ export default function App({ initial }) {
             </Suspense>
           )}
           {drawer === 'explain' && (
-            <>
-              <p>
-                {simplify(selected) === selected
-                  ? 'Here are the original ideas, split into shorter parts.'
-                  : 'Plain-language wording · compare with the original before relying on it.'}
-              </p>
-              {simplify(selected)
-                .split(/(?<=[.!?;])\s+|, (?=but |unless |which |and )/i)
-                .map((v, i) => (
-                  <div className="fact" key={i}>
-                    {v}
-                  </div>
-                ))}
-              <details>
-                <summary>Original · Page {target.page}</summary>
-                {selected}
-              </details>
-              <button
-                onClick={() => {
-                  addNote({ quote: selected, page: target.page });
-                  menu('notes');
-                }}
-              >
-                Save original
-              </button>
-            </>
+            <Coach
+              enable={toggleAI}
+              quote={selected.quote}
+              page={selected.page}
+              chunks={chunks}
+              semantic={semantic}
+              open={(c) => {
+                setDrawer('');
+                open(c);
+              }}
+              save={(c) => {
+                addNote(c);
+                menu('notes');
+              }}
+            />
           )}
           {drawer === 'delete' && (
             <>
-              <p>This removes {source.name}, its conversation and your local notes.</p>
+              <p>
+                This removes {source.name}, its conversation and your local notes. Copies in connected
+                storage remain.
+              </p>
               <button className="pink" onClick={remove}>
                 Confirm delete
               </button>
@@ -1069,6 +1113,16 @@ export default function App({ initial }) {
                   ))}
             </>
           )}
+          {source && (
+            <CloudSync
+              key={source.id}
+              visible={drawer === 'notes'}
+              source={source}
+              note={note}
+              status={ratings}
+              restore={restore}
+            />
+          )}
           {drawer === 'notes' && (
             <>
               <textarea
@@ -1077,16 +1131,7 @@ export default function App({ initial }) {
                 onChange={(e) => notes(e.target.value)}
               />
               <p>Saved in this browser · {saved.length} starred</p>
-              <NotebookSync
-                source={source}
-                note={note}
-                status={ratings}
-                restore={(n, r) => {
-                  notes(n);
-                  setRatings(r);
-                  save('study' + source.id, r);
-                }}
-              />
+              <NotebookSync source={source} note={note} status={ratings} restore={restore} />
               {turns
                 .filter((t) => saved.includes(t.createdAt || t.question))
                 .map((t, i) => (

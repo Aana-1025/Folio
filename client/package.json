@@ -17,7 +17,8 @@
     "pdfjs-dist": "5.4.296",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
-    "react-pdf": "^10.4.1"
+    "react-pdf": "^10.4.1",
+    "remotestoragejs": "^2.0.0-beta.10"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

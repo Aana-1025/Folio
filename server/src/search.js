@@ -8,6 +8,13 @@ const stopWords = new Set(
 );
 
 const aliases = new Map([
+  ['used', 'use'],
+  ['masked', 'mask'],
+  ['masking', 'mask'],
+  ['percentage', 'percent'],
+  ['trained', 'train'],
+  ['training', 'train'],
+  ['launched', 'launch'],
   ['identification', 'id'],
   ['bring', 'show'],
   ['renewed', 'renew'],
@@ -47,6 +54,10 @@ const aliases = new Map([
 export function terms(text) {
   return (
     text
+      .replace(/(\p{Ll})-\s+(?=\p{Ll})/gu, '$1')
+      .replace(/([a-z])([A-Z]{2,})\b/g, '$1 $2')
+      .replace(/([A-Z]{2,})(LARGE|BASE|SMALL)\b/g, '$1 $2')
+      .replace(/(\d)%/g, '$1 percent')
       .toLowerCase()
       .replace(/\bpick\s+up\b/g, 'pickup')
       .replace(/\bget (it|my money) back\b/g, 'refund')
@@ -175,7 +186,7 @@ export function retrieve(chunks, question, { previous = '', vector, limit = 5 } 
 export function sentences(chunk) {
   // A PDF heading should never lend its keywords to the next sentence.
   return (chunk.blocks || [chunk.text])
-    .flatMap((block) => block.split(/(?<=[.!?])\s+(?=[\p{Lu}\d])/u))
+    .flatMap((block) => block.split(/(?<=[.!?]\d{1,2}|[.!?])\s+(?=[\p{Lu}\d])/u))
     .map((text) => text.trim())
     .filter((text) => text.length >= 4);
 }
@@ -277,7 +288,13 @@ export function passages(chunks) {
   for (const chunk of chunks)
     for (const quote of sentences(chunk)) {
       if (seen.has(quote) || quote.length > 800 || !/[a-z\p{L}]/iu.test(quote)) continue;
-      if (!/[.!?]$/.test(quote) && chunk.blocks?.length > 1 && quote.length < 40 && !/\d/.test(quote))
+      if (
+        !/[.!?]$/.test(quote) &&
+        chunk.blocks?.length > 1 &&
+        quote.length < 40 &&
+        !/\d/.test(quote) &&
+        !quote.includes('--')
+      )
         continue;
       seen.add(quote);
       rows.push({ quote, chunk, tokens: new Set(terms(quote)) });
@@ -298,6 +315,11 @@ function rankRows(rows, question, previous, similarities) {
   const asksTime = /\b(what time|when|cutoff|deadline)\b/i.test(question);
   const numeric = [...query].filter((t) => /^\d+$/.test(t));
   const topics = [...query].filter((t) => !hintWords.has(t) && !/^\d+$/.test(t));
+  const countPhrase = question
+    .match(
+      /\bhow many ((?:[\p{L}-]+ ){1,3}?[\p{L}-]+?)(?=\s+(?:are|is|were|was|do|does|did|can|should|have|has|will|may|must|could)\b|[?.!]|$)/iu,
+    )?.[1]
+    ?.toLowerCase();
   const candidates = [];
   const conditionTerms = terms(question.match(/\b(?:during|except for) (.+)$/i)?.[1] || '');
   const known = new Set(rows.flatMap((r) => [...r.tokens]));
@@ -311,7 +333,19 @@ function rankRows(rows, question, previous, similarities) {
       )
     )
       continue;
-    if ((asksCost && !money.test(quote)) || (duration && !lengthUnit.test(quote))) continue;
+    const dimension =
+      /\b(?:feet|foot|meters?|metres?|miles?|cm|mm|km|inches|yards?)\s+(?:long|wide|high|tall|in length)\b/i.test(
+        quote,
+      );
+    if ((asksCost && !money.test(quote)) || (duration && !lengthUnit.test(quote) && !dimension))
+      continue;
+    if (query.has('percent') && !tokens.has('percent')) continue;
+    if ((question.match(/--[\w-]+/g) || []).some((flag) => !quote.includes(flag))) continue;
+    if (
+      query.has('git') &&
+      (!/^git /i.test(quote) || [...query].some((t) => !hintWords.has(t) && !tokens.has(t)))
+    )
+      continue;
     const matches = (t) =>
       tokens.has(t) ||
       [...broad].some(
@@ -369,6 +403,10 @@ function rankRows(rows, question, previous, similarities) {
       continue;
     const score =
       (/^where/i.test(question) && /\btake[s]? place\b/i.test(quote) ? 1 : 0) +
+      (countPhrase && quote.toLowerCase().includes(countPhrase) && /\d/.test(quote) ? 3 : 0) +
+      (duration && dimension ? 3 : 0) +
+      (query.has('percent') && quote.includes('%') ? 2 : 0) +
+      (/\bhow many\b/i.test(question) && /\d/.test(quote) ? 0.6 : 0) +
       direct +
       anchors.length * 1.3 +
       Math.min(3, inherited) * 0.32 +
@@ -381,7 +419,7 @@ function rankRows(rows, question, previous, similarities) {
         ? -2
         : 0) +
       semantic * 1.4;
-    candidates.push({ ...row, score, semantic });
+    candidates.push({ ...row, score, semantic, countPhrase });
   }
   return candidates.sort((a, b) => b.score - a.score);
 }
@@ -502,6 +540,24 @@ export function answerFromPassages(chunks, question, previous, similarities) {
       message = 'These passages give conflicting figures. Check both sources.';
     }
   }
+  if (
+    !message &&
+    best.countPhrase &&
+    /\d/.test(best.quote) &&
+    best.quote.toLowerCase().includes(best.countPhrase)
+  ) {
+    for (const row of ranked.slice(1)) {
+      if (selected.length >= 3) break;
+      if (
+        row.chunk.page === best.chunk.page ||
+        !/\d/.test(row.quote) ||
+        !row.quote.toLowerCase().includes(best.countPhrase)
+      )
+        continue;
+      if (facets.every((t) => row.tokens.has(t)) && !selected.includes(row)) selected.push(row);
+    }
+    if (selected.length > 1) message = 'I found several counts. Check which context you mean.';
+  }
   if (selected.length > 1 && !message) message = 'Read these rules together.';
   return { claims: selected.map(evidence), message };
 }
@@ -554,9 +610,21 @@ export function suggestions(chunks) {
     const match = quote.match(
       /^((?:The |A |An )?[\p{L} -]{2,45}?) (is|are|must|can|may|costs?|closes?|opens?|lasts?|begins?|ends?|includes?|requires?|means?)\s+(.+)/iu,
     );
-    if (!match || options.has(chunk.page)) continue;
+    if (
+      !match ||
+      options.has(chunk.page) ||
+      /\p{L}-\s+\p{Ll}/u.test(match[1]) ||
+      /^(?:(?:the |all of the )?results?|doing so|then|the above|for|one|ground truth|which|former|latter|there|length|the only|git |when|where|this|these|our|that|such|each|it|they|those)(?: |$)/i.test(
+        match[1],
+      )
+    )
+      continue;
     const [, subject, verb, rest] = match;
-    const topic = subject.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+    if (/\b(?:what|which|where|when|how|who|that)\b/i.test(subject) || subject.split(' ').length > 5)
+      continue;
+    const topic = subject.replace(/^(The|A|An|[A-Z][a-z]+s|[A-Z][a-z]+(?= [a-z]))\b/, (c) =>
+      c.toLowerCase(),
+    );
     const action = verb.replace(/s$/, '');
     let q;
     if (/^(open|close|begin|end)$/.test(action))
