@@ -29,3 +29,31 @@ jobs:
         working-directory: client
       - run: npx playwright test
         working-directory: client
+      - run: npm run build:pages --prefix client
+      - name: Exercise the browser-only app at its project URL
+        working-directory: client
+        env:
+          FOLIO_PAGES: '1'
+        run: npx playwright test
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: client/dist-pages
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    concurrency:
+      group: folio-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish Folio
+        id: site
+        uses: actions/deploy-pages@v5

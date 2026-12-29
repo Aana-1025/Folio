@@ -43,7 +43,7 @@ function save(k, v) {
   }
   return true;
 }
-const cat = <img src="/folio.svg" alt="" />;
+const cat = <img src={import.meta.env.BASE_URL + 'folio.svg'} alt="" />;
 const demo = 'Harbor Bikes Field Guide.pdf';
 const questions = [
   'How much is the deposit?',
@@ -463,6 +463,7 @@ export default function App({ initial }) {
             <div className="peek">{cat}</div>
             <h2>Open a document</h2>
             <p>PDF up to 10 MB and 100 pages</p>
+            {import.meta.env.MODE === 'pages' && <p>Your PDFs and chats stay in this browser.</p>}
             <button
               className={'drop ' + (drag ? 'drag' : '')}
               disabled={!!busy}

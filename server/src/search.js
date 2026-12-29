@@ -221,3 +221,14 @@ export function summarize(chunks) {
   }
   return claims;
 }
+
+export function suggestions(chunks) {
+  const topics = chunks
+    .flatMap((c) =>
+      sentences(c)
+        .filter((t) => t.length >= 15 && t.length < 200 && /[.!?]$/.test(t))
+        .map((t) => t.match(/^(?:The |An? )?([\p{L}\d-]+(?: [\p{L}\d-]+){0,2})/iu)?.[1]),
+    )
+    .filter(Boolean);
+  return [...new Set(topics)].slice(0, 3).map((t) => 'What does the document say about ' + t + '?');
+}

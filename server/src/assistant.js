@@ -1,4 +1,4 @@
-import { normalize } from './pdf.js';
+import { normalize } from './text.js';
 import { contextualize, extractEvidence, retrieve, summarize } from './search.js';
 
 const refusal = 'I couldn’t find enough evidence in this PDF to answer that question.';

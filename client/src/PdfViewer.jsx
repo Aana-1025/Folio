@@ -216,7 +216,7 @@ export default function PdfViewer({ source, target, navigate, full, toggle, sele
           }}
         >
           <Document
-            file={'/api' + workspacePath(source.id) + '/pdf'}
+            file={source.file || '/api' + workspacePath(source.id) + '/pdf'}
             options={options}
             loading="Opening PDF…"
             error="Could not open this PDF."

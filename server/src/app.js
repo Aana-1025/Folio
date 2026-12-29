@@ -5,7 +5,7 @@ import { answerQuestion, attachEmbeddings } from './assistant.js';
 import { demoName, makePdf } from './demo.js';
 import { HttpError } from './errors.js';
 import { Worker } from 'node:worker_threads';
-import { sentences } from './search.js';
+import { suggestions } from './search.js';
 import { maxBytes } from './pdf.js';
 
 function parse(pdf, ocr, res) {
@@ -108,16 +108,6 @@ export function createApp({ store, embedder, generator, dist, users = {} }) {
     }
   }
 
-  function suggestions(chunks) {
-    const topics = chunks
-      .flatMap((c) =>
-        sentences(c)
-          .filter((t) => t.length >= 15 && t.length < 200 && /[.!?]$/.test(t))
-          .map((t) => t.match(/^(?:The |An? )?([\p{L}\d-]+(?: [\p{L}\d-]+){0,2})/iu)?.[1]),
-      )
-      .filter(Boolean);
-    return [...new Set(topics)].slice(0, 3).map((t) => 'What does the document say about ' + t + '?');
-  }
   app.get('/api/health', (_req, res) =>
     res.json({
       status: 'ok',

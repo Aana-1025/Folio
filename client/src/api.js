@@ -1,4 +1,10 @@
 export async function request(path, options, progress) {
+  if (import.meta.env.MODE === 'pages') {
+    if (path === '/health')
+      return { status: 'ok', generation: 'extractive', semanticSearch: false, reader: 'browser' };
+    const { localRequest } = await import('./pages.js');
+    return localRequest(path, options, progress);
+  }
   const response = await fetch(`/api${path}`, options).catch(() => {
     throw new Error('Folio could not reach the server. Check that the server is running.');
   });

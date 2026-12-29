@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:pages": "vite build --mode pages --base=/Folio/ --outDir dist-pages && node pages-assets.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

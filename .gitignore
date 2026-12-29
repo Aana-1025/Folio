@@ -9,3 +9,4 @@ data/
 
 client/test-results/
 client/playwright-report/
+client/dist-pages/

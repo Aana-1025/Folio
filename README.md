@@ -16,7 +16,7 @@ Click a page number and the PDF opens beside the conversation, with the words Fo
 You'll need **Node.js 22.13 or newer in the 22.x series** and npm. The sample and local search work without an API key.
 
 ```sh
-git clone --branch folio-reading-room https://github.com/Aana-1025/Folio.git
+git clone https://github.com/Aana-1025/Folio.git
 cd Folio
 npm ci --prefix server
 npm ci --prefix client
