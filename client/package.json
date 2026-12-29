@@ -6,12 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:pages": "vite build --mode pages --base=/Folio/ --outDir dist-pages && node pages-assets.mjs",
+    "build:pages": "vite build --mode pages --base=/Folio/ --outDir dist-pages && node pages-assets.mjs && node model-assets.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^6.0.1",
+    "@huggingface/transformers": "^3.8.1",
     "lucide-react": "^1.96.0",
     "pdfjs-dist": "5.4.296",
     "react": "^19.2.5",

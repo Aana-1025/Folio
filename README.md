@@ -13,7 +13,7 @@ Click a page number and the PDF opens beside the conversation, with the words Fo
 
 **[Try Folio in your browser](https://aana-1025.github.io/Folio/)** and choose **Try the sample PDF**. My favorite question to start with is *“What time do I have to return my bike?”* The answer sits right below a different time on the same page.
 
-You can also open your own PDF. The live demo reads it on your device and saves the PDF, the last 100 turns, and your notes in this browser. Clearing site data removes them. English OCR downloads its reading files on first use. For optional model answers, embeddings or SQLite storage, use the local setup below.
+You can also open your own PDF. The live demo reads it on your device and saves the PDF, the last 100 turns, and your notes in this browser. Clearing site data removes them. English OCR downloads its reading files on first use. To try semantic search, open the library with **Ctrl K** or **⌘ K** and enable it. For generated answers or SQLite storage, use the local setup below.
 
 ## Run it locally
 
@@ -23,7 +23,7 @@ You'll need **Node.js 22.13 or newer in the 22.x series** and npm. The sample an
 git clone https://github.com/Aana-1025/Folio.git
 cd Folio
 npm ci --prefix server
-npm ci --prefix client
+npm ci --ignore-scripts --prefix client
 npm run build --prefix client
 npm start --prefix server
 ```
@@ -48,14 +48,32 @@ Choose **Try the sample PDF**. I made a little four-page field guide for a ficti
 ## A few things worth trying
 
 - **Check a quote.** Click its page chip. Search the current page, zoom in, or drag the divider to give the PDF more room. On a phone, switch between Questions and Source PDF.
-- **Keep a notebook.** Select text with your mouse to save it or put it in the question box. Heart an answer to keep it handy. Open **··· → Notes** to write beside your saved answers.
+- **Keep a notebook.** Select text with your mouse to save it or put it in the question box. Heart an answer to keep it handy. Use the notebook icon to write beside your saved answers.
 - **Compare up to three PDFs.** Open each PDF once. Press **Ctrl K** or **⌘ K**, check the other files, then ask one question. Each PDF gets its own answer and citations in its own conversation.
-- **Find your way back.** The library searches filenames and the current conversation. **Overview** pulls one excerpt from each of up to five pages. **Export** saves your notes and loaded conversation as Markdown.
+- **Find your way back.** The library searches filenames and the current conversation. **Pages** lets you browse thumbnails or search the whole PDF. **Export** saves your notes and loaded conversation as Markdown.
 - **Read a scan.** Enable English OCR before uploading. Folio can read up to ten pages without selectable text per upload. OCR runs locally. Image-only pages open at the citation, but need a text layer for exact highlighting.
 
 Uploads are limited to 10 MB, 100 pages and 400,000 extracted characters. If a document is locked or too large, try an unlocked excerpt.
 
+## Study with me
+
+I wanted to be able to miss a question, see the sentence I forgot and try it again without losing my place. Open a PDF and tap **Study** next to Folio.
+
+![A flashcard with its answer and the sentence highlighted in the original guide](docs/folio-study.png)
+
+1. Pick a page range. **Quick** gives you up to eight passages spread across the range. **Detailed** gives you a longer reading list. **Revision notes** hides one detail from each sentence until you open it.
+2. Flip through **Flashcards** and mark what you got right. Tap the page number to check an answer or **Note** to keep the quote.
+3. Take a **Quiz** of up to ten questions. Choose an answer or type the missing words. Retry the ones you missed, even after reopening the PDF.
+
+The cards use sentences from your PDF. A very short or messy scan may give you few cards. Typed answers work best with the words from the page. I save your card ratings in this browser. For a second device, use **Notebook → Take notes to another device**. Back up your notes and progress to a folder you trust, then merge that file with the same PDF open. The backup includes study prompts and may contain private text. This transfer is manual.
+
 ## How it works
+
+The public site searches on your device. It checks the subject, units and conditions before showing a passage, and can show a general rule alongside an exception. Try selecting a sentence in the reader and choosing **Explain simply** for some common plain-language substitutions. I recommend checking the original wording, especially with technical terms.
+
+**Optional on-device semantic search** uses [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) with [Transformers.js](https://github.com/huggingface/transformers.js) to rerank up to 48 candidate passages. The first use loads about 46 MB from the same site. If it fails, keyword search still works. The Pages build downloads a pinned model revision and [checks the files](client/model-assets.mjs) before publishing. Both the model and Transformers.js use Apache 2.0.
+
+The local Node version works like this.
 
 ```mermaid
 flowchart LR
@@ -96,13 +114,13 @@ The original demo worked beautifully with the exact questions I wrote for it. Th
 
 | Check | Local result |
 | --- | ---: |
-| Server tests, including 14 challenge cases | 27/27 |
+| Server tests, including the [campus library cases](server/test/campus.test.js) | 48/48 |
 | Harbor Bikes evaluation | 15/15 |
-| Correct passage and page across ten extra synthetic PDFs | 77/80 |
+| Correct passage and page across ten extra synthetic PDFs | 80/80 |
 | Unsupported questions declined on those PDFs | 20/20 |
-| Browser flows | 3/3 on each build |
+| Browser flows | 5/5 local server · 6/6 Pages |
 
-These are small, repeatable checks. They don't measure accuracy on arbitrary PDFs or a live model. I wrote up the [method, missed questions and limitations](docs/evaluation.md).
+These are small, repeatable checks. They don't measure accuracy on arbitrary PDFs or a live model. I wrote up the [method and limitations](docs/evaluation.md).
 
 ```sh
 npm test --prefix server
@@ -135,6 +153,7 @@ For live editing, run `npm run dev --prefix server` and `npm run dev --prefix cl
 | POST | `/api/demo` | Open the sample |
 | POST | `/api/workspaces` | Send one multipart `pdf` file. Add `?ocr=1` for scans. |
 | GET | `/api/workspaces/:id` | Read metadata and recent turns |
+| GET | `/api/workspaces/:id/study` | Read the document passages for studying and search |
 | GET | `/api/workspaces/:id/pdf` | Retrieve the original PDF |
 | POST | `/api/workspaces/:id/chat` | Send JSON with a `question` of up to 600 characters. Request `application/x-ndjson` for progress and verified claims. |
 | DELETE | `/api/workspaces/:id` | Delete the workspace |

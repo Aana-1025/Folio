@@ -135,6 +135,10 @@ export function createApp({ store, embedder, generator, dist, users = {} }) {
       turns: store.turns(document.id),
     });
   });
+  app.get('/api/workspaces/:id/study', (req, res) => {
+    const doc = requireWorkspace(req.params.id, store.document);
+    res.json(doc.chunks.map(({ id, page, text, blocks }) => ({ id, page, text, blocks })));
+  });
   app.get('/api/workspaces/:id/pdf', (req, res) => {
     const file = requireWorkspace(req.params.id, store.file);
     res.type('application/pdf').send(Buffer.from(file));

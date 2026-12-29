@@ -1,0 +1,527 @@
+/* Keep revision tools in the reading pane, leaving the PDF visible. */
+.app .profile {
+  gap: 0.65em;
+}
+.profile .studybtn,
+.profile .notebtn,
+.profile .sidebutton {
+  font-size: 0.83em;
+  gap: 0.34em;
+  margin-left: 0;
+  padding: 0.42em;
+}
+.profile .studybtn {
+  margin-left: auto;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 0.44em 0.8em;
+  border-radius: 30px;
+}
+.profile button svg {
+  height: 1.26em;
+  width: 1.26em;
+  stroke-width: 1.9;
+}
+.profile .studybtn[aria-pressed='true'],
+.study .switcher button[aria-pressed='true'],
+.smart button[aria-pressed='true'] {
+  background: #ad2856;
+  color: white;
+}
+.app .browse {
+  font-size: 0.8em;
+}
+.app .composer textarea {
+  resize: none;
+  field-sizing: content;
+  max-height: 5.6em;
+  line-height: 1.4;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  padding: 0 0.5em 0 0.8em;
+  border-left: 1px solid var(--line);
+  font-size: 0.95em;
+}
+.app .composer:focus-within {
+  box-shadow: 0 0 0 3px var(--bubble);
+}
+.app .composer textarea:focus {
+  outline: none;
+}
+.app .messages {
+  padding-bottom: 0.25em;
+  scroll-padding-bottom: 0.15em;
+}
+.messages > div:nth-last-child(2) article {
+  margin-bottom: 0.25em;
+}
+.app .composer {
+  margin-top: 2.7em;
+}
+.app .composer .peek {
+  width: 3.85em;
+}
+.app .introchat {
+  margin-top: clamp(0px, 4vh, 40px);
+  padding: 1.1em;
+}
+.app .introchat .avatar {
+  float: right;
+}
+.app .introchat button {
+  font-size: 0.8em;
+}
+.app .actions {
+  display: grid;
+  width: max-content;
+  grid-template-columns: repeat(2, max-content);
+  padding-left: 0.18em;
+  gap: 2px;
+}
+.app .actions button {
+  width: 2em;
+  height: 2em;
+}
+.app .actions svg {
+  pointer-events: none;
+}
+@media (hover: none) {
+  .app .actions {
+    opacity: 1;
+  }
+}
+.actions button {
+  background: var(--paper);
+}
+.actions button[aria-pressed='true'] {
+  background: var(--bubble);
+  color: var(--accent);
+}
+.study {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1em var(--pad) 2em;
+  font-size: clamp(15px, 1.15vw, 18px);
+  background: var(--sky);
+  scrollbar-width: thin;
+}
+.studyrow,
+.meter,
+.eyeline,
+.range span,
+.studycard form,
+.sync summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+.studyrow {
+  flex-wrap: wrap;
+}
+.switcher {
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 22px;
+  gap: 2px;
+}
+.switcher button {
+  flex: 1;
+  font-size: 0.93em;
+  padding: 0.58em 0.5em;
+  border-radius: 20px;
+}
+.range {
+  margin: 1em 0;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.range label {
+  font-size: 1em;
+}
+.range select {
+  font: inherit;
+  padding: 0.24em;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--wine);
+  border-radius: 9px;
+}
+.studycard,
+.fact,
+.smart {
+  padding: 1.1em 1.22em;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 4px 12px #b6245208;
+  margin: 0.68em 0;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+.studycard {
+  padding: clamp(15px, 1.7vw, 30px);
+  background: linear-gradient(140deg, var(--paper) 65%, var(--soft));
+  margin-top: 1em;
+}
+.eyeline {
+  justify-content: flex-start;
+  color: var(--accent);
+  font-size: 0.9em;
+  font-weight: 780;
+}
+.studycard h3 {
+  font-size: 1.38em;
+  line-height: 1.34;
+  letter-spacing: -0.024em;
+  margin: 1em 0 1.45em;
+}
+.studycard input {
+  border: 1px solid var(--line);
+  padding: 0.68em 0.86em;
+  border-radius: 16px;
+  background: var(--paper);
+  flex: 1;
+  min-width: 0;
+}
+.studycard p,
+.fact p {
+  line-height: 1.55;
+  margin: 0.4em 0 0.8em;
+}
+.studycard strong {
+  color: var(--wine);
+  font-size: 1.22em;
+}
+.studycard .cite {
+  margin: 0;
+}
+.studycard .studyrow {
+  margin-top: 1em;
+}
+.study .pink {
+  font-size: 1em;
+  background: #b62657;
+  padding: 0.62em 1.1em;
+}
+.study .options {
+  justify-content: flex-start;
+  gap: 0.3em;
+}
+.options button {
+  text-transform: capitalize;
+  font-size: 0.9em;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0.42em 0.8em;
+}
+.options button[aria-pressed='true'] {
+  background: var(--bubble);
+}
+.studyhint,
+.meter {
+  color: var(--muted);
+  font-size: 0.9em;
+  margin: 1em 0 0.55em;
+}
+.fact {
+  padding: 0.92em 1.2em;
+}
+.fact button {
+  color: var(--accent);
+  font-size: 0.85em;
+  padding: 0;
+}
+.study progress {
+  width: 100%;
+  height: 0.8em;
+  accent-color: #e75082;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.choices button {
+  background: var(--sky);
+  border: 1px solid var(--line);
+  min-height: 3.5em;
+  padding: 0.5em;
+}
+.choices button:hover {
+  background: var(--bubble);
+}
+.study summary,
+.sync summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+.sync summary {
+  justify-content: flex-start;
+  font-size: 0.9em;
+}
+.sync label {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+.sync {
+  padding: 1em 0;
+}
+.smart {
+  font-size: 0.88em;
+  background: var(--sky);
+  padding: 1em;
+}
+.smart p {
+  margin: 0.4em 0 0;
+}
+.app dialog.library {
+  margin: 0 auto 0 0;
+  border-radius: 0 1.4em 1.4em 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(440px, 96vw);
+  max-width: 100%;
+}
+.library .drawer {
+  max-height: 100dvh;
+}
+.library .row {
+  gap: 0.24em;
+}
+.library .row button {
+  font-size: 0.92em;
+}
+.app dialog.results {
+  width: min(850px, 96vw);
+}
+.results table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+}
+.results th,
+.results td {
+  padding: 0.74em;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.results th:first-child {
+  width: 31%;
+}
+.results th {
+  background: var(--sky);
+}
+.results td button {
+  text-align: left;
+  font-weight: 600;
+}
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 0.6em;
+  margin-bottom: 1em;
+}
+.thumb {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--sky);
+}
+.thumb canvas {
+  max-width: 100%;
+  height: auto;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  background: #681934;
+  color: white;
+  border-radius: 24px;
+  padding: 0.6em 1.2em;
+  z-index: 20;
+  font-size: 16px;
+}
+.app .select {
+  flex-wrap: wrap;
+  max-width: 94vw;
+}
+.app .wait:after {
+  content: '';
+  display: block;
+  width: 20%;
+  height: 4px;
+  border-radius: 8px;
+  background: var(--bubble);
+}
+.app .wait {
+  position: relative;
+}
+.app .wait:after {
+  position: absolute;
+  bottom: 1px;
+  left: 10%;
+  animation: read 1.2s alternate infinite;
+}
+@keyframes read {
+  to {
+    left: 70%;
+  }
+}
+@keyframes blush {
+  from {
+    opacity: 0.2;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shine {
+  from {
+    background: #ff88b7;
+  }
+  to {
+    background: #ffe6ef;
+  }
+}
+@keyframes peek {
+  0%,
+  94%,
+  100% {
+    transform: translateY(0);
+  }
+  97% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink i {
+    animation: shine 0.45s ease-out;
+  }
+  .fact,
+  .studycard,
+  .solution,
+  .app dialog[open],
+  .reply,
+  .paper canvas {
+    animation: blush 0.2s ease-out;
+  }
+  .peek img {
+    animation: peek 7s infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *:after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-width: 1000px) {
+  .app .profile {
+    gap: 0.35em;
+  }
+  .profile .avatar {
+    height: 2.6em;
+    width: 2.6em;
+  }
+  .app .bubble {
+    max-width: 70%;
+  }
+  .app .actions {
+    font-size: 0.7em;
+  }
+  .switcher button {
+    padding: 0.62em 0.3em;
+    font-size: 0.84em;
+  }
+  .app .composer {
+    margin-top: 2.85em;
+  }
+}
+@media (max-width: 800px) {
+  .app .browse {
+    display: none;
+  }
+  .app .profile {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+  .profile .studybtn {
+    font-size: 14px;
+  }
+  .profile .sidebutton,
+  .profile .notebtn {
+    font-size: 15px;
+  }
+  .app .name {
+    padding-left: 6px;
+  }
+  .app .messages {
+    padding-inline: 10px;
+  }
+  .app .composer {
+    margin-top: 2.35em;
+  }
+  .app .composer .peek {
+    width: 3.25em;
+  }
+  .app .actions {
+    left: 100%;
+    font-size: 0.72em;
+    display: flex;
+    flex-direction: column;
+  }
+  .app .actions button {
+    padding: 2px;
+  }
+  .app .bubble {
+    max-width: 74%;
+  }
+  .app .peek i {
+    width: 0.85em;
+    height: 0.55em;
+  }
+  .app .introchat {
+    margin-top: 0.6em;
+  }
+  .study .range {
+    font-size: 13px;
+  }
+  .options button {
+    padding: 0.36em 0.59em;
+    font-size: 13px;
+  }
+  .app .library .drawer {
+    padding: 1em;
+  }
+  .app .select {
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .profile .avatar,
+  .switcher svg {
+    display: none;
+  }
+  .app .profile {
+    gap: 2px;
+  }
+  .study {
+    padding: 12px;
+  }
+  .range span {
+    font-size: 12px;
+  }
+  .app .composer .peek {
+    right: 1em;
+  }
+}

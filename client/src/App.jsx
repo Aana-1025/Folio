@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCheck,
   ChevronRight,
-  Ellipsis,
   FileText,
   GripVertical,
   Library,
@@ -27,6 +26,11 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import '@fontsource-variable/nunito';
+import { GraduationCap, PanelLeft, ThumbsUp, ThumbsDown, Sparkles, Files } from 'lucide-react';
+import Study from './Study';
+import NotebookSync from './NotebookSync';
+import { simplify } from './deck';
+const Finder = lazy(() => import('./Finder'));
 const Viewer = lazy(() => import('./PdfViewer'));
 function read(k, initial) {
   try {
@@ -69,6 +73,12 @@ function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function Turn({ turn, open, source, pending, bookmark, marked }) {
+  const [vote, setVote] = useState(() => read('vote' + source?.id + turn.createdAt, 0));
+  function feedback(value) {
+    const next = vote === value ? 0 : value;
+    setVote(next);
+    save('vote' + source.id + turn.createdAt, next);
+  }
   const [copied, setCopied] = useState(false);
   return (
     <article>
@@ -104,10 +114,25 @@ function Turn({ turn, open, source, pending, bookmark, marked }) {
               )}
             </div>
           ))}
+          {turn.related && (
+            <details>
+              <summary>Related passage · unverified</summary>
+              {turn.related.text}
+              <button onClick={() => open(turn.related.citation)}>
+                Page {turn.related.citation.page}
+              </button>
+            </details>
+          )}
           {turn.notice && <small>{turn.notice}</small>}
           {!pending && (
             <>
               <div className="actions">
+                <button aria-label="Helpful" aria-pressed={vote === 1} onClick={() => feedback(1)}>
+                  <ThumbsUp />
+                </button>
+                <button aria-label="Not helpful" aria-pressed={vote === -1} onClick={() => feedback(-1)}>
+                  <ThumbsDown />
+                </button>
                 <button
                   aria-label="Save answer"
                   title="Save answer"
@@ -143,6 +168,70 @@ function Turn({ turn, open, source, pending, bookmark, marked }) {
 export default function App({ initial }) {
   const key = 'folio-workspaces-v1' + (initial?.reader ? ':' + initial.reader : '');
   const [today] = useState(() => date(Date.now()));
+  const [study, setStudy] = useState(false),
+    [tab, setTab] = useState('Overview'),
+    [chunks, setChunks] = useState([]),
+    [ratings, setRatings] = useState({}),
+    [semantic, setSemantic] = useState(
+      () => import.meta.env.MODE === 'pages' && read('folio-minilm', false),
+    ),
+    [selected, setSelected] = useState(''),
+    [progress, setProgress] = useState(''),
+    [toast, setToast] = useState('');
+  const timer = useRef();
+  function notify(message) {
+    setToast(message);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(''), 2100);
+  }
+  async function toggleAI() {
+    if (semantic) {
+      setSemantic(false);
+      save('folio-minilm', false);
+      return;
+    }
+    if (import.meta.env.MODE === 'pages')
+      run('Loading MiniLM…', async (signal) => {
+        const { rank } = await import('./pages.js');
+        await rank();
+        signal.throwIfAborted();
+        setSemantic(true);
+        save('folio-minilm', true);
+        notify('Semantic search is ready');
+      });
+  }
+  function prepare(destination) {
+    if (study && destination === 'study') {
+      setStudy(false);
+      setDrawer('');
+      setPanel('chat');
+      return;
+    }
+    function launch(data) {
+      setChunks(data);
+      if (destination === 'study') {
+        setStudy(true);
+        setFull(false);
+        setPanel('chat');
+        setDrawer('');
+      } else menu(destination);
+    }
+    if (chunks.length) launch(chunks);
+    else
+      run('Preparing pages…', async (signal) =>
+        launch(await request(workspacePath(source.id) + '/study', { signal })),
+      );
+  }
+  function rate(key, value) {
+    const next = { ...ratings, [key.id]: value };
+    setRatings(next);
+    if (!save('study' + source.id, next)) setError('Study progress could not be saved.');
+  }
+  function addNote(c) {
+    const line = '> ' + c.quote + ' (p. ' + c.page + ')';
+    if (!note.includes(line)) notes([note, line].filter(Boolean).join('\n\n'));
+    notify('Saved to notebook');
+  }
   const [recent, setRecent] = useState(() => read(key, [])),
     [source, setSource] = useState(),
     [turns, setTurns] = useState([]);
@@ -181,7 +270,7 @@ export default function App({ initial }) {
   }, []);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' });
-  }, [turns, busy, panel]);
+  }, [turns, busy, panel, study]);
   useEffect(() => {
     if (drawer) dialog.current.showModal();
     else dialog.current.close();
@@ -216,6 +305,10 @@ export default function App({ initial }) {
     setFilter('');
     setResults([]);
     setCompare([]);
+    setStudy(false);
+    setTab('Overview');
+    setChunks([]);
+    setRatings(doc ? read('study' + doc.id, {}) : {});
     setSource(doc);
     setTurns(history);
     setPanel(citation ? 'pdf' : 'chat');
@@ -230,6 +323,7 @@ export default function App({ initial }) {
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
+    setProgress('');
     setBusy(label);
     setError('');
     try {
@@ -250,7 +344,13 @@ export default function App({ initial }) {
     const body = new FormData();
     body.append('pdf', pdf);
     run(ocr ? 'Reading scanned pages…' : 'Indexing pages…', async (signal) =>
-      show(await request('/workspaces' + (ocr ? '?ocr=1' : ''), { method: 'POST', body, signal })),
+      show(
+        await request(
+          '/workspaces' + (ocr ? '?ocr=1' : ''),
+          { method: 'POST', body, signal },
+          setProgress,
+        ),
+      ),
     );
   }
   function reopen(doc, citation) {
@@ -270,6 +370,8 @@ export default function App({ initial }) {
       list(recent.filter((d) => d.id !== source.id));
       save('note' + source.id, null);
       save('stars' + source.id, null);
+      save('study' + source.id, null);
+      for (const t of turns) localStorage.removeItem('vote' + source.id + t.createdAt);
       show();
     });
   }
@@ -280,6 +382,7 @@ export default function App({ initial }) {
   }
   function ask(q) {
     q = q.trim();
+    setStudy(false);
     if (!q || busy) return;
     setDrawer('');
     setEmoji(false);
@@ -295,7 +398,7 @@ export default function App({ initial }) {
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-              body: JSON.stringify({ question: q }),
+              body: JSON.stringify({ question: q, semantic }),
               signal,
             },
             (msg) => setStage(doc.id === source.id ? msg : 'Checking ' + doc.name + '…'),
@@ -350,7 +453,11 @@ export default function App({ initial }) {
           ? 'Model enabled'
           : source?.semantic && health.semanticSearch
             ? 'Hybrid search'
-            : 'Online';
+            : semantic
+              ? 'MiniLM · on-device'
+              : import.meta.env.MODE === 'pages'
+                ? 'On-device'
+                : 'Local mode';
   const err = error && (
     <div className="error" role="alert">
       {error}
@@ -362,7 +469,7 @@ export default function App({ initial }) {
   const wait = busy && busy !== 'ask' && (
     <div className="wait" role="status">
       <LoaderCircle />
-      {busy}
+      {progress || busy}
       {busy !== 'Deleting…' && <button onClick={() => operation.current?.abort()}>Cancel</button>}
     </div>
   );
@@ -390,6 +497,11 @@ export default function App({ initial }) {
           e.target.value = '';
         }}
       />
+      {toast && (
+        <div role="status" className="toast">
+          {toast}
+        </div>
+      )}
       <header>
         <button
           aria-label="Folio home"
@@ -410,6 +522,15 @@ export default function App({ initial }) {
               <span>
                 {source.pageCount} {source.pageCount === 1 ? 'page' : 'pages'}
               </span>
+            </button>
+            <button
+              className="browse"
+              disabled={!!busy}
+              onClick={() => prepare('finder')}
+              title="Thumbnails and search"
+            >
+              <Files />
+              Pages
             </button>
             <button className="pink" disabled={!!busy} onClick={() => show()}>
               <Plus />
@@ -512,7 +633,7 @@ export default function App({ initial }) {
         <main ref={split} className={'desk ' + panel + (full ? ' full' : '')}>
           <div className="tabs">
             <button aria-pressed={panel === 'chat'} onClick={() => setPanel('chat')}>
-              Questions
+              {study ? 'Study mode' : 'Questions'}
             </button>
             <button aria-pressed={panel === 'pdf'} onClick={() => setPanel('pdf')}>
               Source PDF
@@ -529,117 +650,161 @@ export default function App({ initial }) {
                 </span>
               </div>
               <button
+                className="studybtn"
+                aria-pressed={study}
+                disabled={!!busy}
+                onClick={() => prepare('study')}
+              >
+                <GraduationCap />
+                {study ? 'Chat' : 'Study'}
+              </button>
+              <button
+                className="notebtn"
+                title="Open notebook"
+                aria-label="Open notebook"
+                onClick={() => menu('notes')}
+              >
+                <NotebookPen />
+              </button>
+              <button
+                className="sidebutton"
                 aria-label="Workspace menu"
                 title="Library, notes and settings (Ctrl K)"
                 disabled={!!busy}
                 onClick={() => menu('library')}
               >
-                <Ellipsis />
+                <PanelLeft />
               </button>
             </div>
-            <div className="messages" role="log" aria-label="Conversation">
-              {!turns.length && busy !== 'ask' && (
-                <div className="introchat">
-                  <div className="avatar">{cat}</div>
-                  <h2>Ask your PDF</h2>
-                  <p>Choose a question or write your own.</p>
-                  {starters.map((q) => (
-                    <button key={q} onClick={() => ask(q)}>
-                      {q}
-                      <ArrowUpRight />
-                    </button>
+            {study ? (
+              <Study
+                chunks={chunks}
+                source={source}
+                open={open}
+                save={addNote}
+                status={ratings}
+                rate={rate}
+                tab={tab}
+                setTab={setTab}
+              />
+            ) : (
+              <>
+                <div className="messages" role="log" aria-label="Conversation">
+                  {!turns.length && busy !== 'ask' && (
+                    <div className="introchat">
+                      <div className="avatar">{cat}</div>
+                      <h2>Ask your PDF</h2>
+                      <p>Choose a question or write your own.</p>
+                      {starters.map((q) => (
+                        <button key={q} onClick={() => ask(q)}>
+                          {q}
+                          <ArrowUpRight />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {turns.map((t, i) => (
+                    <div key={source.id + (t.createdAt || i)}>
+                      {t.createdAt &&
+                        (!i ||
+                          !turns[i - 1].createdAt ||
+                          date(turns[i - 1].createdAt) !== date(t.createdAt)) && (
+                          <span className="today">
+                            {date(t.createdAt) === today ? 'Today' : date(t.createdAt)}
+                          </span>
+                        )}
+                      <Turn
+                        turn={t}
+                        source={source}
+                        open={open}
+                        bookmark={() => star(t)}
+                        marked={saved.includes(t.createdAt || t.question)}
+                      />
+                    </div>
                   ))}
+                  {busy === 'ask' && <Turn turn={{ question: pending }} pending={stage} />}
+                  <div ref={end} />
                 </div>
-              )}
-              {turns.map((t, i) => (
-                <div key={i}>
-                  {t.createdAt &&
-                    (!i ||
-                      !turns[i - 1].createdAt ||
-                      date(turns[i - 1].createdAt) !== date(t.createdAt)) && (
-                      <span className="today">
-                        {date(t.createdAt) === today ? 'Today' : date(t.createdAt)}
-                      </span>
-                    )}
-                  <Turn
-                    turn={t}
-                    source={source}
-                    open={open}
-                    bookmark={() => star(t)}
-                    marked={saved.includes(t.createdAt || t.question)}
+                {compare.length > 0 && (
+                  <button className="compare" onClick={() => menu('library')}>
+                    <Columns2 /> Comparing {compare.length + 1} PDFs · Manage
+                  </button>
+                )}
+                <form
+                  className="composer"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    ask(question);
+                  }}
+                >
+                  <div className="peek">
+                    {cat}
+                    <i />
+                    <i />
+                    <Heart size={13} />
+                    <Heart size={10} />
+                  </div>
+                  <button
+                    type="button"
+                    title="Open another PDF"
+                    aria-label="Attach PDF"
+                    disabled={!!busy}
+                    onClick={() => file.current.click()}
+                  >
+                    <Paperclip />
+                  </button>
+                  <textarea
+                    rows={1}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        ask(question);
+                      }
+                    }}
+                    maxLength="600"
+                    ref={input}
+                    placeholder="Ask about this PDF..."
+                    aria-label="Ask about this PDF"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    disabled={busy === 'ask'}
                   />
-                </div>
-              ))}
-              {busy === 'ask' && <Turn turn={{ question: pending }} pending={stage} />}
-              <div ref={end} />
-            </div>
+                  <button aria-label="Emoji" type="button" onClick={() => setEmoji(!emoji)}>
+                    <Smile />
+                  </button>
+                  {emoji && (
+                    <div className="emoji">
+                      {['♡', '🌸', '🐱', '📖', '✨', '😊'].map((e) => (
+                        <button
+                          key={e}
+                          type="button"
+                          onClick={() => {
+                            setQuestion((question + e).slice(0, 600));
+                            setEmoji(false);
+                            input.current.focus();
+                          }}
+                        >
+                          {e}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    className="pink"
+                    disabled={!!busy || !question.trim()}
+                    aria-label="Send question"
+                  >
+                    <Send />
+                  </button>
+                </form>
+              </>
+            )}
             {!drawer && (
               <>
                 {err}
                 {wait}
               </>
             )}
-            {compare.length > 0 && (
-              <button className="compare" onClick={() => menu('library')}>
-                <Columns2 /> Comparing {compare.length + 1} PDFs · Manage
-              </button>
-            )}
-            <form
-              className="composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                ask(question);
-              }}
-            >
-              <div className="peek">
-                {cat}
-                <i />
-                <i />
-                <Heart size={13} />
-                <Heart size={10} />
-              </div>
-              <button
-                type="button"
-                title="Open another PDF"
-                aria-label="Attach PDF"
-                disabled={!!busy}
-                onClick={() => file.current.click()}
-              >
-                <Paperclip />
-              </button>
-              <input
-                maxLength="600"
-                ref={input}
-                placeholder="Ask about this PDF..."
-                aria-label="Ask about this PDF"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                disabled={busy === 'ask'}
-              />
-              <button aria-label="Emoji" type="button" onClick={() => setEmoji(!emoji)}>
-                <Smile />
-              </button>
-              {emoji && (
-                <div className="emoji">
-                  {['♡', '🌸', '🐱', '📖', '✨', '😊'].map((e) => (
-                    <button
-                      key={e}
-                      type="button"
-                      onClick={() => {
-                        setQuestion((question + e).slice(0, 600));
-                        setEmoji(false);
-                        input.current.focus();
-                      }}
-                    >
-                      {e}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button className="pink" disabled={!!busy || !question.trim()} aria-label="Send question">
-                <Send />
-              </button>
-            </form>
           </section>
           <div
             className="split"
@@ -671,9 +836,10 @@ export default function App({ initial }) {
                 onClick={() => {
                   setFull(false);
                   setPanel('chat');
+                  setStudy(false);
                   setQuestion(selection);
                   setSelection('');
-                  input.current.focus();
+                  requestAnimationFrame(() => input.current?.focus());
                 }}
               >
                 Ask about selection
@@ -687,6 +853,15 @@ export default function App({ initial }) {
               >
                 Save to notes
               </button>
+              <button
+                onClick={() => {
+                  setSelected(selection);
+                  setSelection('');
+                  menu('explain');
+                }}
+              >
+                Explain simply
+              </button>
               <button aria-label="Clear selection" onClick={() => setSelection('')}>
                 <X />
               </button>
@@ -695,6 +870,7 @@ export default function App({ initial }) {
         </main>
       )}
       <dialog
+        className={drawer}
         ref={dialog}
         onCancel={() => setDrawer('')}
         onClick={(e) => {
@@ -707,6 +883,8 @@ export default function App({ initial }) {
               {
                 {
                   library: 'Library',
+                  finder: 'Browse pages',
+                  explain: 'In simpler words',
                   delete: 'Delete PDF?',
                   notes: 'Notebook',
                   results: 'Compare sources',
@@ -718,6 +896,47 @@ export default function App({ initial }) {
               <X />
             </button>
           </div>
+          {drawer === 'finder' && (
+            <Suspense fallback="Loading pages…">
+              <Finder
+                source={source}
+                chunks={chunks}
+                page={target.page}
+                go={(c) => {
+                  setDrawer('');
+                  open(c);
+                }}
+              />
+            </Suspense>
+          )}
+          {drawer === 'explain' && (
+            <>
+              <p>
+                {simplify(selected) === selected
+                  ? 'Here are the original ideas, split into shorter parts.'
+                  : 'Plain-language wording · compare with the original before relying on it.'}
+              </p>
+              {simplify(selected)
+                .split(/(?<=[.!?;])\s+|, (?=but |unless |which |and )/i)
+                .map((v, i) => (
+                  <div className="fact" key={i}>
+                    {v}
+                  </div>
+                ))}
+              <details>
+                <summary>Original · Page {target.page}</summary>
+                {selected}
+              </details>
+              <button
+                onClick={() => {
+                  addNote({ quote: selected, page: target.page });
+                  menu('notes');
+                }}
+              >
+                Save original
+              </button>
+            </>
+          )}
           {drawer === 'delete' && (
             <>
               <p>This removes {source.name}, its conversation and your local notes.</p>
@@ -752,10 +971,34 @@ export default function App({ initial }) {
                       Export
                     </button>
                   </div>
+                  <div className="row">
+                    <button onClick={() => prepare('finder')}>
+                      <Files />
+                      Browse pages
+                    </button>
+                    <button onClick={() => prepare('study')}>
+                      <GraduationCap />
+                      {study ? 'Chat' : 'Study mode'}
+                    </button>
+                  </div>
+                  {import.meta.env.MODE === 'pages' && (
+                    <section className="smart">
+                      <button aria-pressed={semantic} onClick={toggleAI} disabled={!!busy}>
+                        <Sparkles />
+                        {semantic ? 'Disable semantic search' : 'Enable semantic search'}
+                      </button>
+                      <p>
+                        MiniLM ranks related passages on this device. About 46 MB on first use. No text
+                        leaves your browser.
+                      </p>
+                    </section>
+                  )}
                   <p>
-                    {source.semantic && health?.semanticSearch
-                      ? 'Hybrid retrieval'
-                      : 'Keyword retrieval'}{' '}
+                    {semantic
+                      ? 'Semantic + keyword ranking'
+                      : source.semantic && health?.semanticSearch
+                        ? 'Hybrid retrieval'
+                        : 'Keyword retrieval'}{' '}
                     · {health?.generation === 'configured' ? 'Model configured' : 'Local excerpts'}
                   </p>
                 </>
@@ -834,6 +1077,16 @@ export default function App({ initial }) {
                 onChange={(e) => notes(e.target.value)}
               />
               <p>Saved in this browser · {saved.length} starred</p>
+              <NotebookSync
+                source={source}
+                note={note}
+                status={ratings}
+                restore={(n, r) => {
+                  notes(n);
+                  setRatings(r);
+                  save('study' + source.id, r);
+                }}
+              />
               {turns
                 .filter((t) => saved.includes(t.createdAt || t.question))
                 .map((t, i) => (
@@ -850,19 +1103,35 @@ export default function App({ initial }) {
                 ))}
             </>
           )}
-          {drawer === 'results' &&
-            results.map(({ doc, answer }) => (
-              <div key={doc.id} className="hit">
-                <b>{doc.name}</b>
-                <p>{answer.message}</p>
-                {answer.claims?.map(({ text, citation }, i) => (
-                  <button key={i} onClick={() => reopen(doc, citation)}>
-                    {text} · Page {citation.page}
-                    <ArrowUpRight />
-                  </button>
-                ))}
-              </div>
-            ))}
+          {drawer === 'results' && (
+            <>
+              <p>{results[0]?.answer.question}</p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Document</th>
+                    <th>Evidence & page</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map(({ doc, answer }) => (
+                    <tr key={doc.id}>
+                      <th>{doc.name}</th>
+                      <td>
+                        <p>{answer.message}</p>
+                        {answer.claims?.map(({ text, citation }, i) => (
+                          <button key={i} onClick={() => reopen(doc, citation)}>
+                            {text} · Page {citation.page}
+                            <ArrowUpRight />
+                          </button>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
           {wait}
           {err}
         </div>

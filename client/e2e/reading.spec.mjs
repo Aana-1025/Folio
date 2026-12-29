@@ -56,14 +56,14 @@ test('follow a passage, revisit it and use a narrow screen', async ({ page }) =>
   await button('Save answer').last().click();
   await button('Workspace menu').click();
   await button('Notes').click();
-  await page.locator('textarea').fill('Refund terms');
+  await page.getByPlaceholder('Write a note…').fill('Refund terms');
   await button('Close').click();
   await page.reload();
   await page.getByText(/Resume Harbor/).click();
   await expect(page.getByRole('log')).toContainText('three business days');
   await button('Workspace menu').click();
   await button('Notes').click();
-  await expect(page.locator('textarea')).toHaveValue('Refund terms');
+  await expect(page.getByPlaceholder('Write a note…')).toHaveValue('Refund terms');
   await button('Close').click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button('Page 4').last().click();

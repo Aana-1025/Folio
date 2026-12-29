@@ -1,5 +1,5 @@
 import { normalize } from './text.js';
-import { contextualize, extractEvidence, retrieve, summarize } from './search.js';
+import { contextualize, answerFromPassages, retrieve, summarize } from './search.js';
 
 const refusal = 'I couldn’t find enough evidence in this PDF to answer that question.';
 
@@ -58,6 +58,7 @@ export async function answerQuestion({
   history,
   generator,
   embedder,
+  similarities,
   progress = () => {},
 }) {
   const previous = contextualize(question, history);
@@ -85,11 +86,11 @@ export async function answerQuestion({
       claims,
       mode: 'extractive',
       status: claims.length ? 'answered' : 'insufficient',
-      message: claims.length ? 'Selected passages from the first pages' : refusal,
+      message: claims.length ? 'Key points from across the document' : refusal,
     };
   }
   progress('Looking through the pages…');
-  let sources = await search(question, previous);
+  const sources = await search(question, previous);
   const base = () => ({ question, retrieval, usedContext: Boolean(previous) });
   if (generator && (sources.length || generator.canSearch)) {
     try {
@@ -121,18 +122,18 @@ export async function answerQuestion({
     }
   }
   const expanded = question.replace(/\bpuncture\b/gi, 'flat tire');
-  if (expanded !== question) sources = retrieve(document.chunks, expanded, { previous });
+
   const meta = { ...base(), mode: 'extractive', ...(fallbackReason && { notice: fallbackReason }) };
   const parts = expanded.split(/\s+and\s+(?=when\b|how\b|what\b|where\b|who\b|why\b)/i).slice(0, 4);
   const claims = [];
+  let message;
   for (const [i, part] of parts.entries()) {
-    const hint = i ? parts[0] : previous;
-    const context = parts.length === 1 ? sources : retrieve(document.chunks, part, { previous: hint });
-    const evidence = extractEvidence(context, part, hint);
-    if (!evidence) return { ...meta, status: 'insufficient', claims: [], message: refusal };
-    const { quote, chunk } = evidence;
-    if (!claims.some((c) => c.text === quote))
-      claims.push({ text: quote, citation: { page: chunk.page, quote } });
+    const answer = answerFromPassages(document.chunks, part, i ? parts[0] : previous, similarities);
+    if (!answer || answer.related)
+      return { ...meta, status: 'insufficient', claims: [], related: answer?.related, message: refusal };
+    if (answer.message) message = answer.message;
+    for (const claim of answer.claims)
+      if (!claims.some((c) => c.text === claim.text)) claims.push(claim);
   }
-  return { ...meta, status: 'answered', claims };
+  return { ...meta, status: 'answered', claims, ...(message && { message }) };
 }

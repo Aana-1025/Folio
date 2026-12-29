@@ -1,7 +1,8 @@
 FROM node:22-bookworm-slim AS client
 WORKDIR /build
+COPY server/src/ /server/src/
 COPY client/package*.json ./
-RUN npm ci --no-fund
+RUN npm ci --ignore-scripts --no-fund
 COPY client/ ./
 RUN npm run build
 

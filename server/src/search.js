@@ -3,11 +3,21 @@ const stopWords = new Set(
     'a an and are as at be by can could did do does for from had has have how i if in is it its ' +
     'me my of on or our please should since so tell than that the their them then there these ' +
     'they this those to us was we were what when where which who will with would you your about ' +
-    'afterward also get many much need happen happens take long receive got last document say'
+    'afterward also get many much need happen happens take takes long receive got last document say done'
   ).split(' '),
 );
 
 const aliases = new Map([
+  ['identification', 'id'],
+  ['bring', 'show'],
+  ['renewed', 'renew'],
+  ['renewal', 'renew'],
+  ['closing', 'close'],
+  ['closed', 'close'],
+  ['charge', 'fee'],
+  ['goe', 'go'],
+  ['returned', 'return'],
+  ['rented', 'loan'],
   ['borrowed', 'loan'],
   ['began', 'begin'],
   ['goes', 'go'],
@@ -18,7 +28,7 @@ const aliases = new Map([
   ['longer', 'extension'],
   ['keep', 'loan'],
   ['collect', 'pickup'],
-  ['refund', 'refund'],
+
   ['refunded', 'refund'],
   ['price', 'cost'],
   ['costs', 'cost'],
@@ -30,11 +40,11 @@ const aliases = new Map([
   ['cancelled', 'cancel'],
   ['canceled', 'cancel'],
   ['returning', 'return'],
-  ['returned', 'return'],
+
   ['picked', 'pickup'],
 ]);
 
-function terms(text) {
+export function terms(text) {
   return (
     text
       .toLowerCase()
@@ -77,7 +87,18 @@ export function contextualize(question, history) {
   const followUp = /^(and\b|what about\b|how about\b)|\b(it|they|that|those|them|its)\b/iu.test(
     question,
   );
-  return last?.status === 'answered' && (followUp || terms(question).length === 0) ? last.question : '';
+  if (!followUp && terms(question).length) return '';
+  if (last?.status !== 'answered') return '';
+  const hints = [last.question];
+  for (let i = history.length - 2; i >= 0 && hints.length < 3; i--) {
+    if (
+      history[i].status !== 'answered' ||
+      !/(?:^and |what about|how about|\bit\b|\bthey\b|\bthem\b)/i.test(hints.at(-1))
+    )
+      break;
+    hints.push(history[i].question);
+  }
+  return hints.join(' ');
 }
 
 const indexes = new WeakMap();
@@ -101,6 +122,7 @@ function indexFor(chunks) {
 
 function queryTerms(question) {
   const result = new Set(terms(question));
+  if (result.size > 1) result.delete('do');
   if (result.size > 1)
     for (const auxiliary of ['time', 'duration', 'amount', 'include']) {
       if (result.size > 1) result.delete(auxiliary);
@@ -158,77 +180,416 @@ export function sentences(chunk) {
     .filter((text) => text.length >= 4);
 }
 
-export function extractEvidence(context, question, previous) {
+const money = /[$£€₹]\s?\d|\d+\s?(?:usd|eur|dollars?|rupees?)\b|\bfree\b|no charge|waived/i;
+const lengthUnit = /\b(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/i;
+const time =
+  /\b(?:\d+:\d+|days?|hours?|minutes?|weeks?|months?|years?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|before|after|within|\d+\s?[ap]m)\b/i;
+const contrasts = [
+  ['weekday', 'weekend'],
+  ['undergraduate', 'graduate'],
+  ['before', 'after'],
+  ['maximum', 'minimum'],
+  ['inbound', 'outbound'],
+  ['morning', 'evening'],
+];
+const hintWords = new Set([
+  'loan',
+  'available',
+  'time',
+  'cost',
+  'fee',
+  'hour',
+  'day',
+  'week',
+  'month',
+  'year',
+  'per',
+  'show',
+  'id',
+  'open',
+  'close',
+  'pm',
+  'am',
+  'get',
+  'have',
+  'allow',
+  'allowed',
+  'may',
+  'apply',
+  'applies',
+  'policy',
+  'rule',
+  'rate',
+  'period',
+  'limit',
+  'deadline',
+  'cutoff',
+  'maximum',
+  'minimum',
+  'during',
+  'before',
+  'after',
+  'only',
+  'final',
+  'exam',
+  'return',
+  'include',
+  'pay',
+  'renew',
+  'use',
+  'require',
+  'required',
+  'price',
+  'fee',
+  'id',
+  'day',
+  'each',
+  'per',
+  'long',
+  'from',
+  'until',
+  'more',
+  'than',
+  'less',
+  'cheaper',
+  'cheapest',
+  'difference',
+  'between',
+  'compare',
+  'versus',
+  'vs',
+  'different',
+  'expensive',
+  'both',
+]);
+const broad = new Map([
+  ['equipment', ['laptop', 'camera', 'tablet', 'projector', 'computer', 'charger', 'helmet']],
+  ['vehicle', ['bus', 'car', 'van', 'truck']],
+  ['device', ['laptop', 'phone', 'tablet']],
+]);
+function evidence(row) {
+  return { text: row.quote, citation: { page: row.chunk.page, quote: row.quote } };
+}
+
+export function passages(chunks) {
+  const seen = new Set(),
+    rows = [];
+  for (const chunk of chunks)
+    for (const quote of sentences(chunk)) {
+      if (seen.has(quote) || quote.length > 800 || !/[a-z\p{L}]/iu.test(quote)) continue;
+      if (!/[.!?]$/.test(quote) && chunk.blocks?.length > 1 && quote.length < 40 && !/\d/.test(quote))
+        continue;
+      seen.add(quote);
+      rows.push({ quote, chunk, tokens: new Set(terms(quote)) });
+    }
+  return rows;
+}
+
+function rankRows(rows, question, previous, similarities) {
   const query = queryTerms(question);
-  // Prefer the action over a generic object when the user asks where or about an extension.
+  const history = new Set(terms(previous));
   if (query.has('extension') && /longer/i.test(question)) {
     query.delete('loan');
     query.delete('bike');
   }
   if (query.has('pickup') && /^where/i.test(question)) query.delete('bike');
-  const history = new Set(terms(previous));
   const asksCost = /\b(how much|cost|price)\b/i.test(question);
-  const asksDuration = /\b(how long|duration)\b/i.test(question);
+  const duration = /\b(how long|duration)\b/i.test(question);
   const asksTime = /\b(what time|when|cutoff|deadline)\b/i.test(question);
+  const numeric = [...query].filter((t) => /^\d+$/.test(t));
+  const topics = [...query].filter((t) => !hintWords.has(t) && !/^\d+$/.test(t));
   const candidates = [];
-  for (const [rank, chunk] of context.entries()) {
-    for (const quote of sentences(chunk)) {
-      const tokens = new Set(terms(quote));
-      const direct = [...query].filter((t) => tokens.has(t)).length;
-      const inherited = [...history].filter((t) => tokens.has(t)).length;
-      if (query.size ? !direct : !inherited) continue;
-      if (!/[.!?]$/.test(quote) && chunk.blocks?.length > 1 && quote.length < 40 && !/\d/.test(quote))
-        continue;
-      if (
-        asksCost &&
-        !/(?:[$£€₹]\s?\d|\d+\s?(?:usd|eur|dollars?|rupees?)\b|\bfree\b|no charge)/i.test(quote)
+  const conditionTerms = terms(question.match(/\b(?:during|except for) (.+)$/i)?.[1] || '');
+  const known = new Set(rows.flatMap((r) => [...r.tokens]));
+  for (const row of rows) {
+    const { quote, tokens } = row;
+    if (
+      contrasts.some(
+        ([a, b]) =>
+          (query.has(a) && !tokens.has(a) && tokens.has(b)) ||
+          (query.has(b) && !tokens.has(b) && tokens.has(a)),
       )
-        continue;
-      if (asksDuration && !/\b(?:minutes?|hours?|days?|weeks?|months?|years?)\b/i.test(quote)) continue;
-      const timed =
-        /\b(?:\d+:\d+|days?|hours?|minutes?|weeks?|months?|years?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|before|after|within)\b/i.test(
-          quote,
-        );
-      const coverage = query.size ? direct / query.size : 1;
-      const located = /^where/i.test(question) && /\b(at|in|to|near|on)\b/i.test(quote);
-      const score =
-        (located ? 0.65 : 0) +
-        direct +
-        inherited * 0.3 +
-        coverage +
-        (asksTime && timed ? 0.65 : 0) -
-        rank * 0.12;
-      candidates.push({ quote, chunk, score, coverage });
-    }
+    )
+      continue;
+    if ((asksCost && !money.test(quote)) || (duration && !lengthUnit.test(quote))) continue;
+    const matches = (t) =>
+      tokens.has(t) ||
+      [...broad].some(
+        ([category, list]) =>
+          tokens.has(category) &&
+          list.includes(t) &&
+          /\b(?:renew|must|cannot|never|all|prohibited)/i.test(quote),
+      );
+    const inherited = [...history].filter(matches).length;
+    const direct = [...query].filter(matches).length;
+    const anchors = topics.filter(matches);
+    const semantic = similarities?.get(quote) || 0;
+    if (query.size ? !direct : !inherited) continue;
+    if (topics.length && !anchors.length) continue;
+    if (
+      topics.length === 2 &&
+      anchors.length === 1 &&
+      topics.some((t) => !matches(t) && !known.has(t)) &&
+      (!previous || asksCost)
+    )
+      continue;
+    if (query.has('renew') && !tokens.has('renew')) continue;
+    if (
+      (query.has('weekend') || query.has('weekday')) &&
+      !tokens.has('weekend') &&
+      !tokens.has('weekday')
+    )
+      continue;
+    // A named condition cannot be dropped in order to get a better match.
+    if (conditionTerms.some((t) => !tokens.has(t))) continue;
+    if (
+      previous &&
+      /\b(it|they|them|its)\b/i.test(question) &&
+      history.size &&
+      !inherited &&
+      !anchors.length
+    )
+      continue;
+    const coverage = query.size ? direct / query.size : 1;
+    const exactSubject = topics.length && anchors.length === topics.length;
+    const threshold = previous ? 0.45 : query.size <= 2 ? 0.75 : 0.6;
+    const collective =
+      /^(?:both|all|every)\b/i.test(quote) && anchors.length >= 2 && anchors.length >= topics.length - 1;
+    const qualified =
+      collective ||
+      (exactSubject &&
+        (duration ||
+          numeric.length ||
+          asksCost ||
+          query.has('id') ||
+          query.has('renew') ||
+          query.has('weekend') ||
+          query.has('weekday')));
+    if (coverage < threshold && !qualified && (semantic < 0.67 || topics.length > anchors.length))
+      continue;
+    const score =
+      (/^where/i.test(question) && /\btake[s]? place\b/i.test(quote) ? 1 : 0) +
+      direct +
+      anchors.length * 1.3 +
+      Math.min(3, inherited) * 0.32 +
+      coverage +
+      (asksTime && time.test(quote) ? 0.7 : 0) +
+      (/^where/i.test(question) && /\b(at|in|to|near|on)\b/i.test(quote) ? 0.65 : 0) +
+      ((duration || numeric.length) &&
+      /\b(during|except|only if|unless)\b/i.test(quote) &&
+      !query.has('during')
+        ? -2
+        : 0) +
+      semantic * 1.4;
+    candidates.push({ ...row, score, semantic });
   }
-  const best = candidates.sort((a, b) => b.score - a.score)[0];
-  if (!best) return null;
-  const threshold = previous ? 0.45 : query.size <= 2 ? 0.75 : 0.6;
-  return best.coverage >= threshold ? best : null;
+  return candidates.sort((a, b) => b.score - a.score);
 }
 
-export function summarize(chunks) {
-  const pages = new Set(),
-    claims = [];
-  for (const chunk of chunks) {
-    if (pages.has(chunk.page)) continue;
-    const quote = sentences(chunk).find((q) => q.length >= 24 && q.length <= 460 && /[.?!]$/.test(q));
-    if (quote) {
-      claims.push({ text: quote, citation: { quote, page: chunk.page } });
-      pages.add(chunk.page);
-    }
-    if (claims.length === 5) break;
+function comparison(rows, question) {
+  const prices =
+    /\b(cheaper|cheapest|more expensive|compare|difference|both|versus|vs)\b/i.test(question) ||
+    (/\band\b/i.test(question) && moneyIntent(question));
+  if (!prices) return;
+  const clock = /\b(close|closing|open|opening|time|hours)\b/i.test(question);
+  const query = [...new Set(terms(question))].filter((t) => !hintWords.has(t));
+  const matches = rows
+    .filter(
+      (r) =>
+        query.some((t) => r.tokens.has(t)) &&
+        (!clock || query.length <= 1 || query.filter((t) => r.tokens.has(t)).length >= 2),
+    )
+    .map((r) => {
+      const m = clock
+        ? r.quote.match(/\b(\d{1,2})(?::(\d\d))?\s*([ap])\.?m/i)
+        : r.quote.match(/([$£₹€])\s*(\d+(?:\.\d+)?)/);
+      if (!m) return null;
+      if (
+        (r.quote.match(clock ? /\b\d{1,2}(?::\d\d)?\s*[ap]\.?m/gi : /[$£₹€]\s*\d/g) || []).length !== 1
+      )
+        return null;
+      const value = clock
+        ? ((+m[1] % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] || 0)
+        : Number(m[2]);
+      return { r, value, unit: clock ? 'minutes' : m[1] + (r.quote.match(/\bper \w+/i)?.[0] || '') };
+    })
+    .filter(Boolean);
+  if (matches.length !== 2) return;
+  let [a, b] = matches.sort((a, b) => a.value - b.value);
+  if (a.unit !== b.unit || !query.some((t) => a.r.tokens.has(t) && b.r.tokens.has(t))) return;
+  if (query.some((t) => !a.r.tokens.has(t) && !b.r.tokens.has(t))) return;
+  const diff = Number((b.value - a.value).toFixed(2));
+  const gap = clock
+    ? diff % 60
+      ? diff + ' minutes'
+      : diff / 60 + (diff === 60 ? ' hour' : ' hours')
+    : a.unit[0] + diff;
+  return {
+    message: !diff
+      ? 'Both values are equal.'
+      : clock
+        ? 'The times differ by ' + gap + '.'
+        : 'The first option costs ' + gap + ' less.',
+    claims: [evidence(a.r), evidence(b.r)],
+  };
+}
+function moneyIntent(q) {
+  return /\b(cost|fee|price|how much|membership)\b/i.test(q);
+}
+
+export function answerFromPassages(chunks, question, previous, similarities) {
+  const rows = passages(chunks);
+  const compared = comparison(rows, question);
+  if (compared) return compared;
+  const ranked = rankRows(rows, question, previous, similarities);
+  const best = ranked[0];
+  if (!best) {
+    const nearest =
+      similarities &&
+      rows
+        .filter((r) => similarities.has(r.quote))
+        .sort((a, b) => similarities.get(b.quote) - similarities.get(a.quote))[0];
+    if (nearest && similarities.get(nearest.quote) > 0.56) return { related: evidence(nearest) };
+    return;
   }
-  return claims;
+  const query = queryTerms(question);
+  const selected = [best];
+  const facets = [...query].filter((t) => !hintWords.has(t) && !/^\d+$/.test(t));
+  const fee = query.has('fee') && query.has('late') && !query.has('cancel');
+  if (fee && !query.has('maximum') && !/during/i.test(question)) {
+    for (const r of rows)
+      if (
+        r !== best &&
+        r.tokens.has('late') &&
+        r.tokens.has('fee') &&
+        money.test(r.quote) &&
+        !r.tokens.has('cancel') &&
+        selected.length < 4
+      )
+        selected.push(r);
+  }
+  if (
+    /\b(how long|duration|hours?|days?)\b/i.test(question) &&
+    !/\b(during|except|when|if)\b/i.test(question)
+  ) {
+    for (const r of ranked.slice(1))
+      if (
+        /\b(during|except|unless|only if)\b/i.test(r.quote) &&
+        facets.some((t) => r.tokens.has(t)) &&
+        selected.length < 3
+      )
+        selected.push(r);
+  }
+  const mismatched = [...query].filter((t) => /^\d+$/.test(t) && !best.tokens.has(t));
+  const per = question.match(/\bper (month|week|year|day|hour)\b/i)?.[1];
+  let message;
+  if (mismatched.length && /^(is|are|can|do|does|will)\b/i.test(question))
+    message = 'I found a different figure in the PDF.';
+  if (per && !best.tokens.has(per.toLowerCase())) message = 'The PDF gives a different billing period.';
+  if (query.has('renew') && /\b(cannot|may not|never|not permitted)\b/i.test(best.quote))
+    message = 'No. The restriction applies to this type of item.';
+  if (!message && selected.length === 1 && facets.length && /\d/.test(best.quote)) {
+    const alternative = ranked.find(
+      (r) =>
+        r !== best &&
+        r.score >= best.score - 0.1 &&
+        /\d/.test(r.quote) &&
+        facets.every((t) => r.tokens.has(t)) &&
+        r.quote.replace(/\d+/g, '#') === best.quote.replace(/\d+/g, '#'),
+    );
+    if (alternative) {
+      selected.push(alternative);
+      message = 'These passages give conflicting figures. Check both sources.';
+    }
+  }
+  if (selected.length > 1 && !message) message = 'Read these rules together.';
+  return { claims: selected.map(evidence), message };
+}
+
+// Rank facts across the full document, then spread the budget across page ranges.
+export function keyFacts(chunks) {
+  const rows = passages(chunks).filter((r) => r.quote.length >= 12 && r.quote.length <= 420);
+  const counts = frequencies(rows.flatMap((r) => [...r.tokens]));
+  return rows
+    .map((row) => {
+      const { quote, tokens } = row;
+      const importance =
+        [...tokens].reduce((sum, t) => sum + Math.log(1 + counts.get(t)), 0) / Math.max(1, tokens.size);
+      const priority =
+        importance +
+        (/\d|[$£€₹]/.test(quote) ? 1 : 0) +
+        (/\b(never|unless|cannot|except|during|must|however|only|waived|conclude|results?|therefore|requires?|defined|means|found)\b/i.test(
+          quote,
+        )
+          ? 2
+          : 0) +
+        (/[.!?]$/.test(quote) ? 1 : 0);
+      return { ...row, priority };
+    })
+    .sort((a, b) => b.priority - a.priority);
+}
+export function summarize(chunks, style = 'quick') {
+  const ranked = keyFacts(chunks);
+  const pages = [...new Set(ranked.map((r) => r.chunk.page))].sort((a, b) => a - b);
+  const limit =
+    style === 'detailed' ? Math.min(150, pages.length * 2 + 3) : style === 'revision' ? 24 : 8;
+  const selected = new Set();
+  const bins = Math.min(limit, pages.length);
+  for (let i = 0; i < bins; i++) {
+    const start = pages[Math.floor((i * pages.length) / bins)],
+      end = pages[Math.floor(((i + 1) * pages.length) / bins)] ?? Infinity;
+    const best = ranked.find((r) => r.chunk.page >= start && r.chunk.page < end);
+    if (best) selected.add(best);
+  }
+  for (const r of ranked) {
+    if (selected.size >= limit) break;
+    selected.add(r);
+  }
+  return [...selected].sort((a, b) => a.chunk.page - b.chunk.page).map(evidence);
 }
 
 export function suggestions(chunks) {
-  const topics = chunks
-    .flatMap((c) =>
-      sentences(c)
-        .filter((t) => t.length >= 15 && t.length < 200 && /[.!?]$/.test(t))
-        .map((t) => t.match(/^(?:The |An? )?([\p{L}\d-]+(?: [\p{L}\d-]+){0,2})/iu)?.[1]),
-    )
-    .filter(Boolean);
-  return [...new Set(topics)].slice(0, 3).map((t) => 'What does the document say about ' + t + '?');
+  const options = new Map();
+  for (const { quote, chunk } of keyFacts(chunks)) {
+    const match = quote.match(
+      /^((?:The |A |An )?[\p{L} -]{2,45}?) (is|are|must|can|may|costs?|closes?|opens?|lasts?|begins?|ends?|includes?|requires?|means?)\s+(.+)/iu,
+    );
+    if (!match || options.has(chunk.page)) continue;
+    const [, subject, verb, rest] = match;
+    const topic = subject.replace(/^The /, 'the ');
+    const action = verb.replace(/s$/, '');
+    let q;
+    if (/^(open|close|begin|end)$/.test(action))
+      q = 'When ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' ' + action + '?';
+    else if (action === 'cost')
+      q = 'How much ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' cost?';
+    else if (action === 'last')
+      q = 'How long ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' last?';
+    else if (/^(must|may|can)$/.test(verb)) q = 'What ' + verb + ' ' + topic + ' do?';
+    else if (verb === 'is' || verb === 'are') {
+      if (/^(available|due|closed|open)\b/i.test(rest))
+        q =
+          (rest.startsWith('available') && lengthUnit.test(rest) ? 'How long ' : 'When ') +
+          verb +
+          ' ' +
+          topic +
+          ' ' +
+          rest.split(' ')[0] +
+          '?';
+      else
+        q =
+          (/^(at|in|beside|near|on the)\b/i.test(rest)
+            ? 'Where '
+            : lengthUnit.test(rest)
+              ? 'How long '
+              : 'What ') +
+          verb +
+          ' ' +
+          topic +
+          '?';
+    } else q = 'What ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' ' + action + '?';
+    if (!/^(?:the )?(?:it|they|this|that)$/i.test(topic) && q.length <= 80) options.set(chunk.page, q);
+    if (options.size === 3) break;
+  }
+  return [...new Set(options.values())];
 }
