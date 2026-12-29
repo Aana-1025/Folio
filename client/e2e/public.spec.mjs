@@ -37,6 +37,10 @@ test.describe('Public documents', () => {
   for (const [file, questions] of Object.entries(cases))
     test(file + ' passages and highlights', async ({ page }) => {
       test.setTimeout(95000);
+      if (process.env.FOLIO_TUTOR)
+        await page.addInitScript(() =>
+          Object.defineProperty(globalThis, 'LanguageModel', { value: undefined, configurable: true }),
+        );
       await page.goto('./');
       await page
         .locator('input[type=file]')
@@ -64,6 +68,20 @@ test.describe('Public documents', () => {
       }
       await page.getByRole('button', { name: 'Explain', exact: true }).first().click();
       await expect(page.locator('.coach blockquote')).toContainText(questions[0][2]);
+      if (process.env.FOLIO_TUTOR) {
+        await page.getByRole('button', { name: 'Explain simply' }).click();
+        await expect(page.locator('.coach mark')).toContainText(
+          {
+            attention: '6',
+            bert: '15%',
+            git: 'modified',
+            hubble: 'April 24, 1990',
+            resnet: '256',
+          }[file],
+          { timeout: 55000 },
+        );
+        await expect(page.locator('.draft')).toContainText(questions[0][2]);
+      }
       await page.getByRole('button', { name: 'Close' }).click();
       await page.getByRole('button', { name: 'Study', exact: true }).click();
       await expect(page.locator('.study .fact').first()).toBeVisible();

@@ -41,6 +41,8 @@ On my first pass, seven of the first 16 questions missed the required evidence. 
 
 Run the normal build steps from the README first. From `client/`, set `FOLIO_PDF_DIR` to the absolute folder containing those five files and run `npx playwright test`. To test Pages, build it first and also set `FOLIO_PAGES=1`. The public documents are optional, downloaded separately and excluded from routine CI.
 
+For an extra check, set `FOLIO_TUTOR=1` along with `FOLIO_PDF_DIR` and `FOLIO_PAGES=1`, then run `npx playwright test public.spec.mjs --browser=all`. This loads FLAN-T5 for the first question in each document. In these examples the model’s first rewrite lost details or repeated the source. A second pass uses the question to locate a specific phrase. The test checks both the highlighted phrase and the source-based guide. It doesn't count these as successful free-form rewrites.
+
 ## Testing explanations and sync
 
 The [portable tutor tests](../client/e2e/portable.spec.mjs) disable the browser’s built-in AI and load the actual FLAN-T5 model from Folio. They check the amount and refund condition, try both explanation styles, then block the model files to check that a reading guide is still available. The [browser AI tests](../client/e2e/coach.spec.mjs) use a simulated Prompt API to exercise failure cases such as an invented amount. MiniLM runs in the Pages suite. These checks don't establish that every generated explanation is correct.

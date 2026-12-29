@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Sparkles, BookOpen } from 'lucide-react';
 import { walkthrough, connections, tutor } from './coach';
-import { portable, faithful, explainParts } from './portable';
+import { portable, faithful, explainParts, joinWords, findDetail } from './portable';
 import { cardsFor } from './deck';
-export default function Coach({ quote, page, chunks, semantic, open, save, enable }) {
+export default function Coach({ quote, question, page, chunks, semantic, open, save, enable }) {
+  const [highlight, setHighlight] = useState(null);
+  const passage = joinWords(quote);
   const [ai, setAi] = useState(''),
     [busy, setBusy] = useState(''),
     [draft, setDraft] = useState(''),
@@ -50,6 +52,7 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
     const controller = new AbortController();
     abort.current = controller;
     setBusy('Preparing local model…');
+    setHighlight(null);
     setNotice('');
     setDraft('');
     try {
@@ -60,8 +63,8 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
           setEngine('AI explanation');
         } else setNotice('I couldn’t verify that wording. Use the source breakdown below.');
       } else {
-        const result = await portable(quote, style, controller.signal, setBusy);
-        const usable = faithful(result, quote) && result.toLowerCase() !== quote.toLowerCase();
+        const result = await portable(passage, style, controller.signal, setBusy);
+        const usable = faithful(result, passage) && result.toLowerCase() !== passage.toLowerCase();
         const detail = explainParts(quote, style);
         if (usable) {
           const simple =
@@ -69,10 +72,16 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
           setDraft(style === 'steps' && detail !== quote ? result + '\n\n' + detail : simple);
           setEngine('AI explanation · FLAN-T5');
         } else {
+          const match =
+            question &&
+            findDetail(passage, await portable(passage, style, controller.signal, setBusy, question));
+          setHighlight(match || null);
           setDraft(detail);
-          setEngine('Source-based explanation');
+          setEngine(match ? 'AI highlight · source-based explanation' : 'Source-based explanation');
           setNotice(
-            'FLAN-T5 couldn’t improve the wording reliably. This guide uses the passage directly.',
+            match
+              ? 'FLAN-T5 picked the highlighted words for your question. The guide uses the original passage.'
+              : 'I kept the original wording where a rewrite could change the meaning.',
           );
         }
       }
@@ -96,7 +105,17 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
         </button>
         <button onClick={() => save({ page, quote })}>Save original</button>
       </div>
-      <blockquote>{quote}</blockquote>
+      <blockquote>
+        {highlight ? (
+          <>
+            {highlight.left}
+            <mark>{highlight.span}</mark>
+            {highlight.right}
+          </>
+        ) : (
+          quote
+        )}
+      </blockquote>
       {quote.length <= 2800 && (
         <div className="tutor">
           {native && (
@@ -107,6 +126,7 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
                 value={useNative ? 'native' : 'portable'}
                 onChange={(e) => {
                   setChoice(e.target.value);
+                  setHighlight(null);
                   setDraft('');
                   setNotice('');
                 }}

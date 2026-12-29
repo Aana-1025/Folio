@@ -73,7 +73,7 @@ Click **Explain** beside an answer or a revealed flashcard. You can also select 
 
 Choose **Explain simply** or **Step by step**. On modern browsers with WebAssembly, [FLAN-T5 Small](https://huggingface.co/Xenova/flan-t5-small) runs on your device. It loads up to 120 MB from Folio the first time you ask it to explain something. If your browser offers its own [on-device AI](https://developer.chrome.com/docs/ai/prompt-api), you can choose that too.
 
-I keep the original sentence right above the explanation so you can check the wording. Folio looks for changed amounts, time limits and restrictions, but it can still miss mistakes. If the download fails or Folio rejects the wording, you can still use the reading guide built from the passage.
+I keep the original sentence right above the explanation so you can check the wording. Folio looks for changed amounts, time limits and restrictions, but it can still miss mistakes. If the rewrite doesn't pass those checks, FLAN-T5 can use your question to pick a detail to highlight in pink. You’ll see the words it picked alongside a guide built from the passage. That guide also works if the model can’t download.
 
 ## Take your notebook with you
 

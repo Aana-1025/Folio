@@ -1,5 +1,5 @@
-// The model, WASM and tokenizer are hosted alongside the app. Only the source
-// passage is passed into the worker. Never send a prompt over the network.
+// The passage and optional question stay in the worker. Never send a prompt
+// over the network.
 let model;
 async function load(root) {
   const { env, pipeline } = await import(/* @vite-ignore */ root + 'transformers.min.js');
@@ -12,18 +12,21 @@ async function load(root) {
   // on compressed model responses. Let fetch allocate the response once.
   return pipeline('text2text-generation', 'flan', { device: 'wasm', dtype: 'q8' });
 }
-globalThis.onmessage = async ({ data: { root, source, style } }) => {
+globalThis.onmessage = async ({ data: { root, source, style, question } }) => {
   try {
     if (!model) globalThis.postMessage({ progress: 'Loading FLAN-T5…' });
     const write = await (model ??= load(root));
-    globalThis.postMessage({ progress: 'Reading the passage on this device…' });
-    const prompt =
-      style === 'steps'
+    globalThis.postMessage({
+      progress: question ? 'Finding the detail you asked about…' : 'Reading the passage on this device…',
+    });
+    const prompt = question
+      ? source + '\n' + question
+      : style === 'steps'
         ? 'Explain step by step: ' + source
         : source + '\nRewrite this sentence in simpler English.';
     const [result] = await write(prompt, {
       do_sample: false,
-      max_new_tokens: 96,
+      max_new_tokens: question ? 40 : 96,
       repetition_penalty: 1.12,
     });
     globalThis.postMessage({ draft: result.generated_text.trim() });

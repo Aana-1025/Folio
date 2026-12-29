@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { faithful, explainParts } from '../src/portable.js';
+import { faithful, explainParts, findDetail } from '../src/portable.js';
 
 test('keep the condition, amount, negation and time window', () => {
   expect(
@@ -18,6 +18,16 @@ test('keep the condition, amount, negation and time window', () => {
     false,
   );
   expect(faithful('Cameras can be renewed.', 'Cameras cannot be renewed.')).toBe(false);
+  expect(findDetail('A fee of $25.', '5')).toBeNull();
+  expect(findDetail('A fee of $25.', '25')).toBeNull();
+  expect(findDetail('A fee of $25.', '$25').span).toBe('$25');
+  expect(findDetail('Of 10%, 10% returned.', '10%')).toBeNull();
+  expect(findDetail('Of 10%, 9% returned.', '15%')).toBeNull();
+  expect(explainParts('We used a model with a width of 128.', 'simple')).toContain('width is 128');
+  expect(explainParts('We hold out 25% of exam- ples.', 'simple')).toContain('25 out of every 100');
+  expect(explainParts('git branch list all branches', 'simple')).toBe(
+    'Use git branch to list all branches.',
+  );
   expect(explainParts('A refundable deposit of $25 is collected at pickup.', 'simple')).toMatch(
     /refundable deposit of \$25/i,
   );

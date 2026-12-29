@@ -108,7 +108,7 @@ function Turn({ turn, open, source, pending, bookmark, marked, explain }) {
                 Page {citation.page}
                 <ArrowUpRight />
               </button>
-              <button className="why" onClick={() => explain(citation)}>
+              <button className="why" onClick={() => explain({ ...citation, question: turn.question })}>
                 <Sparkles />
                 Explain
               </button>
@@ -449,7 +449,7 @@ export default function App({ initial }) {
               ? chunks
               : await request(workspacePath(source.id) + '/study', { signal }).catch(() => null);
             if (passages) {
-              setSelected(citation);
+              setSelected({ ...citation, question: q });
               setChunks(passages);
               setDrawer('explain');
             }
@@ -965,6 +965,7 @@ export default function App({ initial }) {
             <Coach
               enable={toggleAI}
               quote={selected.quote}
+              question={selected.question}
               page={selected.page}
               chunks={chunks}
               semantic={semantic}

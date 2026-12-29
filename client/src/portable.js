@@ -7,7 +7,7 @@ function release() {
   worker?.terminate();
   worker = null;
 }
-export function portable(source, style, signal, progress) {
+export function portable(source, style, signal, progress, question) {
   const root = new URL(
     import.meta.env.DEV ? '/dist/ai/' : import.meta.env.BASE_URL + 'ai/',
     location.origin,
@@ -39,7 +39,7 @@ export function portable(source, style, signal, progress) {
       resolve(data.draft);
     };
     signal.addEventListener('abort', fail, { once: true });
-    agent.postMessage({ root, source, style });
+    agent.postMessage({ root, source, style, question });
   });
 }
 
@@ -65,12 +65,59 @@ export function faithful(draft, source) {
   return !terms.some((w) => !known.has(w)) && !/\b(\w+)(?:\s+\1){2,}/i.test(draft);
 }
 const clean = (t) => t.trim().replace(/[.?!]$/, '');
+// The second pass may point at one unique span. Reject fragments of a
+// quantity (e.g. "5" inside "$25") and any wording absent from the page.
+export function findDetail(text, result) {
+  const span = result.trim().replace(/^["“]|["”]$/g, '');
+  if (!span || span.length > 130 || span.length > text.length * 0.85 || !/[\p{L}\d]/u.test(span))
+    return null;
+  const i = text.indexOf(span);
+  if (i < 0 || i !== text.lastIndexOf(span)) return null;
+  const left = text.slice(0, i),
+    right = text.slice(i + span.length);
+  if (/[\p{L}\d$£€₹]$|\d[.,:]$/u.test(left) || /^[\p{L}\d%]|^[.,:]\d/u.test(right)) return null;
+  return { left, span, right };
+}
+export function joinWords(text) {
+  return text.replace(/(\p{Ll})-\s+(\p{Ll})/gu, '$1$2');
+}
 export function explainParts(source, style) {
+  source = joinWords(source);
   const parts = walkthrough(source);
   const brief = simplify(source)
-    .replace(/\bis composed of a stack of\b/gi, 'is built from')
+    .replace(/\bis composed of a stack of\b/gi, 'is built by stacking')
     .replace(/\bis composed of\b/gi, 'is made of')
     .replace(/\bconsists of\b/gi, 'contains');
+  const command = brief.match(
+    /^((?:git|npm|pip|docker|kubectl) [\w-]+) (show|list|print|display|install|remove|create|download|check) (.+)$/i,
+  );
+  const setting = brief.match(
+    /^(?:we|they) (?:use|used) ([^,.]{2,60}) with (?:a |an )?([\w -]{2,50}) of (\d+(?:\.\d+)?%?)\.?$/i,
+  );
+  const percent = brief.match(/(?:^|\s)(\d{1,2}(?:\.\d+)?%) of /i);
+  const present = brief.match(
+    /^((?:Launched|Built|Founded|Established|Opened|Published|Released|Created) (?:on|in) .+?), ([A-Z][\w-]*) is (.+)$/,
+  );
+  if (command)
+    return style === 'steps'
+      ? '1. Command — ' + command[1] + '\n2. What it does — ' + command[2] + ' ' + command[3]
+      : 'Use ' + command[1] + ' to ' + command[2] + ' ' + clean(command[3]) + '.';
+  if (setting)
+    return style === 'steps'
+      ? '1. Method — ' + setting[1] + '\n2. Setting — ' + setting[2] + '\n3. Value — ' + setting[3]
+      : 'The method is ' + setting[1] + '. The ' + setting[2] + ' is ' + setting[3] + '.';
+  if (percent && !/[-−]\s*\d/.test(brief)) {
+    const ratio = percent[1] + ' means ' + percent[1].slice(0, -1) + ' out of every 100.';
+    return style === 'steps'
+      ? '1. Read the percentage — ' + ratio + '\n2. Apply it here — ' + brief
+      : ratio + ' ' + brief;
+  }
+  if (present) {
+    const event = present[2] + ' was ' + present[1][0].toLowerCase() + present[1].slice(1) + '.';
+    const description =
+      'The document describes ' + present[2] + ' as ' + present[3].replace(/^currently /, '');
+    return style === 'steps' ? '1. ' + event + '\n2. ' + description : event + ' ' + description;
+  }
   if (style === 'simple') {
     if (parts[1]?.label === 'Time limit' && parts[2]?.label === 'Count from here')
       return (
@@ -100,12 +147,7 @@ export function explainParts(source, style) {
   }
   if (parts.length > 1)
     return parts.map(({ label, line }, i) => i + 1 + '. ' + label + ' — ' + line).join('\n');
-  if (parts[0]?.label === 'Figures to look for')
-    return (
-      'Focus on ' +
-      parts[0].line +
-      '. Check what this number measures and which situation it applies to.'
-    );
-  if (parts[0]?.label === 'Reading question') return parts[0].line;
+  if (parts[0]?.label === 'Figures to look for') return brief + '\nKey figures — ' + parts[0].line;
+  if (parts[0]?.label === 'Reading question') return brief + '\n' + parts[0].line;
   return brief;
 }

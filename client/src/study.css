@@ -592,6 +592,12 @@
   line-height: 1.48;
   color: var(--muted);
 }
+.coach blockquote mark {
+  background: #ffd7e6;
+  color: #540d29;
+  border-radius: 0.25em;
+  padding: 0 0.1em;
+}
 .coach .fact {
   padding: 0.75em 1em;
 }
