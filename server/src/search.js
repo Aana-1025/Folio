@@ -556,7 +556,7 @@ export function suggestions(chunks) {
     );
     if (!match || options.has(chunk.page)) continue;
     const [, subject, verb, rest] = match;
-    const topic = subject.replace(/^The /, 'the ');
+    const topic = subject.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
     const action = verb.replace(/s$/, '');
     let q;
     if (/^(open|close|begin|end)$/.test(action))
@@ -565,8 +565,19 @@ export function suggestions(chunks) {
       q = 'How much ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' cost?';
     else if (action === 'last')
       q = 'How long ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' last?';
-    else if (/^(must|may|can)$/.test(verb)) q = 'What ' + verb + ' ' + topic + ' do?';
-    else if (verb === 'is' || verb === 'are') {
+    else if (/^(must|may|can)$/.test(verb)) {
+      const passive = rest.match(/^be ([a-z]+ed)\b/i);
+      if (passive) {
+        const lead = time.test(rest) ? 'When' : /\b(?:at|in|to|near)\b/i.test(rest) ? 'Where' : 'How';
+        q = lead + ' ' + verb + ' ' + topic + ' be ' + passive[1] + '?';
+      } else {
+        const action = rest.match(
+          /^(show|bring|provide|submit|pay|borrow|carry|wear|present|use|request|return|include|complete)\b/i,
+        );
+        if (!action) continue;
+        q = 'What ' + verb + ' ' + topic + ' ' + action[1] + '?';
+      }
+    } else if (verb === 'is' || verb === 'are') {
       if (/^(available|due|closed|open)\b/i.test(rest))
         q =
           (rest.startsWith('available') && lengthUnit.test(rest) ? 'How long ' : 'When ') +
@@ -588,7 +599,8 @@ export function suggestions(chunks) {
           topic +
           '?';
     } else q = 'What ' + (verb.endsWith('s') ? 'does ' : 'do ') + topic + ' ' + action + '?';
-    if (!/^(?:the )?(?:it|they|this|that)$/i.test(topic) && q.length <= 80) options.set(chunk.page, q);
+    if (!/^(?:the )?(?:it|they|this|that|he|she|we|you)$/i.test(topic) && q.length <= 80)
+      options.set(chunk.page, q);
     if (options.size === 3) break;
   }
   return [...new Set(options.values())];

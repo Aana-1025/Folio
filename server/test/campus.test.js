@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answerQuestion } from '../src/assistant.js';
 import { chunkPages } from '../src/text.js';
+import { suggestions } from '../src/search.js';
 const pages = [
   [
     'Study spaces',
@@ -50,6 +51,16 @@ const document = {
     pages.map(([heading, ...lines], i) => ({ page: i + 1, text: [heading, ...lines].join('\n') })),
   ),
 };
+test('starter questions preserve the action and lead to cited answers', async () => {
+  const prompts = suggestions(document.chunks);
+  assert.ok(prompts.includes('When must lost laptops be reported?'));
+  assert.ok(prompts.includes('What must visitors show?'));
+  for (const question of prompts) {
+    const a = await answerQuestion({ document, question, history: [] });
+    assert.equal(a.status, 'answered', question);
+    assert.ok(a.claims.length);
+  }
+});
 const cases = [
   ['How long are laptops available?', /7 days/, /24 hours/],
   ['How long can I borrow a laptop?', /7 days/],

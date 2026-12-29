@@ -114,7 +114,7 @@ The original demo worked beautifully with the exact questions I wrote for it. Th
 
 | Check | Local result |
 | --- | ---: |
-| Server tests, including the [campus library cases](server/test/campus.test.js) | 48/48 |
+| Server tests, including the [campus library cases](server/test/campus.test.js) | 49/49 |
 | Harbor Bikes evaluation | 15/15 |
 | Correct passage and page across ten extra synthetic PDFs | 80/80 |
 | Unsupported questions declined on those PDFs | 20/20 |
