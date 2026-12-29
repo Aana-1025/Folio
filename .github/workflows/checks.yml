@@ -38,13 +38,14 @@ jobs:
           FOLIO_PAGES: '1'
           FOLIO_RS: '1'
         run: npx playwright test
-      - name: Check local AI on Firefox and WebKit
+      - name: Check local AI and account sync on Firefox and WebKit
         working-directory: client
         env:
           FOLIO_PAGES: '1'
+          FOLIO_RS: '1'
         run: |
-          npx playwright test portable.spec.mjs --browser=firefox
-          npx playwright test portable.spec.mjs --browser=webkit
+          npx playwright test portable.spec.mjs account.spec.mjs --browser=firefox --workers=2
+          npx playwright test portable.spec.mjs account.spec.mjs --browser=webkit --workers=2
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:

@@ -198,7 +198,7 @@ export default function CloudSync({ source, note, status, restore, visible }) {
           <>
             <p>
               {config.folder
-                ? 'Your chosen folder · your drive app handles cloud transfers'
+                ? 'Folio saves to your folder. Check your drive app to confirm the cloud upload.'
                 : config.address}
             </p>
             <div className="studyrow">

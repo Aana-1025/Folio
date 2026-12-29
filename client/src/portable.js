@@ -53,10 +53,6 @@ export function faithful(draft, source) {
     !/[.!?]$/.test(draft)
   )
     return false;
-  const important =
-    /\b(?:refundable|non-refundable|only|until|unless|except|during|if|never|may|must|shall|before|after|within|at least|at most|less than|more than|business days?|free)\b|[$£€₹]?\d+(?:[.,:]\d+)*(?:%|\s?(?:hours?|days?|months?|years?|minutes?|weeks?))?/gi;
-  const facts = (v) => (v.toLowerCase().match(important) || []).join('|');
-  if (facts(draft) !== facts(source)) return false;
   const words = (text) => text.toLowerCase().match(/[\p{L}\d]+/gu) || [];
   const known = new Set([
     ...words(source),

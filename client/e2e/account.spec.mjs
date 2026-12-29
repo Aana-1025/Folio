@@ -10,6 +10,7 @@ import { join } from 'node:path';
 // only for this test. Use an in-process reverse proxy instead of public DNS.
 test('Armadietto authenticates two separate profiles and persists their notebook', async ({
   browser,
+  browserName,
   baseURL,
 }) => {
   test.skip(!process.env.FOLIO_RS, 'Run with the separate cloud-check dependencies installed');
@@ -48,6 +49,17 @@ test('Armadietto authenticates two separate profiles and persists their notebook
           maxRedirects: 0,
         });
         if (req.method() === 'PUT' && response.ok()) writes.add(url.pathname);
+        // Playwright's WebKit proxy cannot fulfill an HTTP 302. Follow the
+        // server's actual OAuth Location in the test page instead.
+        if (browserName === 'webkit' && response.status() === 302 && req.isNavigationRequest()) {
+          const target = new URL(response.headers().location, url);
+          if (target.origin !== new URL(baseURL).origin && target.origin !== url.origin)
+            throw Error('Unexpected authorization redirect');
+          return route.fulfill({
+            contentType: 'text/html',
+            body: '<script>location.replace(' + JSON.stringify(target.href) + ')</script>',
+          });
+        }
         await route.fulfill({ response });
       });
       await page.goto('./');

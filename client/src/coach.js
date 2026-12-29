@@ -137,16 +137,23 @@ export function walkthrough(text) {
     return { line, label };
   });
 }
-// Reject ungrounded numbers and obvious changes to the polarity of a rule.
+// Reject missing or changed quantities and obvious changes to a rule.
 // The original is always visible because these checks cannot verify meaning.
 export function supported(draft, source) {
   const values = (s) =>
     s
       .toLowerCase()
       .match(
-        /[$€£₹]?\d+(?:[.,:]\d+)*(?:%|\s?(?:hours?|days?|minutes?|years?|weeks?|months?|feet|miles?|km|kg))?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g,
+        /(?:[$€£₹]?\d+(?:[.,:]\d+)*|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)(?:%|\s?(?:(?:business |working )?days?|hours?|minutes?|seconds?|years?|weeks?|months?|feet|miles?|km|kg|percent|am|pm)\b)?/g,
       ) || [];
-  const facts = values(source);
+  const qualifiers = (s) =>
+    (
+      simplify(s)
+        .toLowerCase()
+        .match(
+          /\b(?:refundable|non[- ]?refundable|only|until|unless|except|during|if|never|may|must|shall|before|after|within|at least|at most|less than|more than|business days?|working days?|free)\b/g,
+        ) || []
+    ).join('|');
   const neg = /\b(?:cannot|never|not|no|forbidden|prohibited)\b|n’t|n't/i;
   const known = topic(source);
   if (
@@ -157,7 +164,8 @@ export function supported(draft, source) {
     /https?:|<\w|ignore previous|system prompt/i.test(draft)
   )
     return false;
-  if (values(draft).some((n) => !facts.includes(n))) return false;
+  if (values(draft).join('|') !== values(source).join('|') || qualifiers(draft) !== qualifiers(source))
+    return false;
   return [...topic(draft)].filter((t) => known.has(t)).length >= Math.min(2, known.size || 1);
 }
 export async function tutor(source, style, signal, progress) {

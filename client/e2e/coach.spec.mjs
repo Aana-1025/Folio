@@ -18,6 +18,9 @@ test('offline changes retain both note edits and per-card ratings', () => {
 });
 test('reject explanations that introduce a fee or reverse a restriction', () => {
   expect(supported('A deposit of $100 is due.', 'A deposit of $25 is due.')).toBe(false);
+  expect(supported('The deposit is due.', 'The deposit of $25 is due.')).toBe(false);
+  expect(supported('Refunds take three days.', 'Refunds take three business days.')).toBe(false);
+  expect(supported('Refunds take three hours.', 'Refunds take three days.')).toBe(false);
   expect(supported('The equipment can be returned.', 'The equipment cannot be returned.')).toBe(false);
 });
 test('explain a chat answer and check a simulated browser model response', async ({ page }) => {
@@ -29,7 +32,7 @@ test('explain a chat answer and check a simulated browser model response', async
           prompt: async (text) =>
             text.includes('step by step')
               ? 'Deposit refunds take 50 days.'
-              : 'The deposit refund goes to the original payment method.',
+              : 'The deposit refund goes to the original payment method within three business days after check-in.',
           destroy() {},
         }),
       },
