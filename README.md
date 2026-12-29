@@ -1,21 +1,22 @@
-# Folio · PDF Research Workspace
+<p align="center"><img src="client/public/folio.svg" width="88" alt="Folio's little reading companion"></p>
 
-**Ask questions about a PDF and open the cited page beside the answer.**
+<h1 align="center">Folio</h1>
+<p align="center"><b>Ask a PDF a question. Keep the answer and the page together.</b><br>by Antara Utane</p>
 
-Folio is a local-first workspace for reading manuals, policies, and other text-based PDFs. It keeps the conversation scoped to one document, shows the passage behind an answer, and reports when it finds insufficient evidence. The built-in demo runs without an API key.
+<p align="center"><a href="docs/folio-demo.mp4">Watch the demo</a> · <a href="#run-it-locally">Quick start</a> · <a href="#try-it-with-me">Try the sample</a> · <a href="#how-i-test-it">Evaluation</a></p>
 
-Built by **Antara Utane** · Scaler School of Technology
+I built Folio for the moment when I read an answer and immediately want to ask, *“Wait, where did it say that?”*
 
-[Quick start](#quick-start) · [Try the demo](#try-the-demo) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Configuration](#configuration)
+Click a page number and the PDF opens beside the conversation, with the words Folio used highlighted in pink. You can keep reading around the quote, save a thought, or bring in another document and ask the same question there.
 
-![Folio shows a deposit-refund answer on the left and page 4 of the source PDF on the right](docs/folio-workspace.png)
+![Folio showing a deposit refund question beside the highlighted passage on page four](docs/folio-workspace.png)
 
-## Quick start
+## Run it locally
 
-Use **Node.js 22.13+ in the 22.x series** and npm. Run the following from a terminal. In Windows PowerShell, substitute `npm.cmd` if the execution policy blocks `npm`.
+You'll need **Node.js 22.13 or newer in the 22.x series** and npm. The sample and local search work without an API key.
 
 ```sh
-git clone https://github.com/Aana-1025/Folio.git
+git clone --branch folio-reading-room https://github.com/Aana-1025/Folio.git
 cd Folio
 npm ci --prefix server
 npm ci --prefix client
@@ -23,87 +24,121 @@ npm run build --prefix client
 npm start --prefix server
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). Express serves both the built React app and the API.
+Open [127.0.0.1:5000](http://127.0.0.1:5000). In Windows PowerShell, use `npm.cmd` if script execution is disabled. If you're starting with the ZIP, extract it and open a terminal in the folder containing `server` and `client`. Start at the first `npm ci` command.
 
-**Docker Compose option.** From the repository root, run `docker compose up --build` and open the same address. Compose keeps the SQLite database in the named `folio-data` volume.
+**Prefer Docker?** Run `docker compose up --build` in the project folder. The same address opens Folio. Compose keeps the database in the `folio-data` volume.
 
-## Try the demo
+## Try it with me
 
-Choose **Try the sample PDF** to open the fictional *Harbor Bikes Field Guide*. Ask these questions in order.
+Choose **Try the sample PDF**. I made a little four-page field guide for a fictional bike lending program so you can try the whole thing before uploading anything.
 
-| Ask | What to check |
+| Ask | Look for |
 | --- | --- |
-| How long do standard bike loans last? | The excerpt says **48 hours** and cites **Page 1**. |
-| Can it be extended? | The follow-up finds the **24-hour extension** on **Page 1**. |
-| When will I receive my deposit refund? | The excerpt says **three business days**. Select **Page 4** to open the source beside the answer. |
-| Can I pay the deposit with cryptocurrency? | Folio reports insufficient evidence and shows no citation. |
+| How much is the deposit? | $25 at pickup, on page 4 |
+| When will I receive my deposit refund? | Three business days after check-in, highlighted on page 4 |
+| What time do I have to return my bike? | 6 pm on page 2. Pickup closes earlier on that same page. |
+| Can I pay the deposit in cash? | An honest “I couldn’t find enough evidence” with no citation |
 
-Use **New PDF** to upload your own document. Folio accepts text-based PDFs up to **10 MB** and **100 pages**. Reopen a conversation from **Recent documents** in the same browser, or use **Delete PDF** to remove the saved copy and its turns.
+[Watch the short, silent walkthrough](docs/folio-demo.mp4) or [preview the home screen](docs/folio-home.png).
 
-## Architecture
+## A few things worth trying
+
+- **Check a quote.** Click its page chip. Search the current page, zoom in, or drag the divider to give the PDF more room. On a phone, switch between Questions and Source PDF.
+- **Keep a notebook.** Select text with your mouse to save it or put it in the question box. Heart an answer to keep it handy. Open **··· → Notes** to write beside your saved answers.
+- **Compare up to three PDFs.** Open each PDF once. Press **Ctrl K** or **⌘ K**, check the other files, then ask one question. Each PDF gets its own answer and citations in its own conversation.
+- **Find your way back.** The library searches filenames and the current conversation. **Overview** pulls one excerpt from each of up to five pages. **Export** saves your notes and loaded conversation as Markdown.
+- **Read a scan.** Enable English OCR before uploading. Folio can read up to ten pages without selectable text per upload. OCR runs locally. Image-only pages open at the citation, but need a text layer for exact highlighting.
+
+Uploads are limited to 10 MB, 100 pages and 400,000 extracted characters. If a document is locked or too large, try an unlocked excerpt.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    PDF["PDF upload"] --> IDX["Page chunks in SQLite"]
-    IDX --> RET["Retrieve passages"]
-    Q["Question and follow-up context"] --> RET
-    RET --> A["Answer or report insufficient evidence"]
-    A --> UI["Conversation and PDF viewer"]
+  A[PDF] --> B[PDF.js worker]
+  B --> C[Page passages in SQLite]
+  Q[Question and follow-up hint] --> D[Rank passages]
+  C --> D
+  D --> E[Select evidence or abstain]
+  D --> F[Optional model and citation checks]
+  F --> E
+  E --> G[React chat and PDF viewer]
 ```
 
-- **Index by page.** PDF.js extracts page text. The server splits it into overlapping chunks with page numbers and saves the original PDF and completed index together.
-- **Retrieve within the workspace.** BM25 ranks keyword matches. With embeddings configured, reciprocal rank fusion combines BM25 and cosine similarity rankings. For follow-ups, the previous answered question can supply a search hint.
-- **Check the evidence.** The default mode returns a verbatim excerpt. A configured model can request one additional search with `search_pdf` and return structured claims. The server checks each source ID and quote against the retrieved passages, derives the page number, and falls back to extractive mode if the model response is invalid or unavailable.
+I wanted the basic reading experience to work on a laptop with no model running. The [search code](server/src/search.js) uses BM25 to find passages, then scores individual sentences. A follow-up can borrow terms from the previous question. A question about cost needs evidence of a price. If the evidence is weak, Folio can decline.
 
-**Stack** · React and Vite for the UI, PDF.js for parsing and viewing, Node.js and Express for the API, and SQLite for storage. See [client](client/src), [server](server/src), and [tests](server/test).
+With embeddings enabled, reciprocal rank fusion combines keyword and semantic rankings. An optional [answer model](server/src/provider.js) can request one extra search. Folio streams progress while it works and holds generated text until it has checked the source IDs, copied quotes and numeric expressions. If a check fails, it tries local excerpts. **A matching quote can still be misinterpreted.** That's why I keep the original page open.
 
-## Evaluation
+The [viewer](client/src/PdfViewer.jsx) maps the quote back across PDF.js text spans. On scans, unusual fonts or complex layouts the exact match can fail. The page remains available to read.
 
-The keyless evaluation parses the same four-page fictional PDF used in the demo.
+## Data and optional settings
 
-| Check | Bundled fixture result |
+By default, Express listens on loopback. SQLite keeps the original files, passages and conversations in `server/data/folio.sqlite`. The browser stores recent documents, notes, hearts and the theme. Reopening loads the last 100 turns. Use **Delete PDF** to remove the workspace and its turns, and clear its notes in the current browser. Clearing browser storage alone leaves the database intact.
+
+For the Node setup, copy [server/.env.example](server/.env.example) to `server/.env`, set only what you need and restart. Keep credentials out of Git.
+
+| Setting | Use |
+| --- | --- |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, optional `EMBEDDING_API_KEY` | OpenAI-compatible embeddings. The example shows a local endpoint. Upload again after changing models. |
+| `CHAT_BASE_URL`, `CHAT_MODEL`, optional `CHAT_API_KEY` | OpenAI-compatible chat with JSON output. Set `CHAT_ENABLE_SEARCH_TOOL=false` for providers without tool calls. |
+| `DATABASE_PATH`, `PORT`, `HOST` | Change storage location or listening address. |
+| `FOLIO_USERS` | Optional JSON map of usernames to passwords for HTTP Basic authentication. Use TLS and separate browser profiles. Workspaces created before enabling accounts remain in local mode. |
+
+Hosted embeddings receive document chunks and queries. Hosted chat receives questions, context and retrieved passages. Leave those settings blank for local reading. I keep this app on a trusted machine. Without accounts, a workspace ID grants access. A shared public service would also need abuse controls, storage quotas and managed credentials.
+
+## How I test it
+
+The original demo worked beautifully with the exact questions I wrote for it. Then “How long can I rent a bike?” returned instructions for a flat tire. That question now lives in the [regression suite](server/test/quality.test.js).
+
+| Check | Local result |
 | --- | ---: |
-| Expected citation page and quoted phrase | 10/10 |
-| Expected page among the top three retrieved chunks | 10/10 |
-| Insufficient-evidence response on unsupported questions | 5/5 |
+| Server tests, including 14 challenge cases | 27/27 |
+| Harbor Bikes evaluation | 15/15 |
+| Correct passage and page across ten extra synthetic PDFs | 77/80 |
+| Unsupported questions declined on those PDFs | 20/20 |
+| Browser flows | 2/2 |
+
+These are small, repeatable checks. They don't measure accuracy on arbitrary PDFs or a live model. I wrote up the [method, missed questions and limitations](docs/evaluation.md).
 
 ```sh
 npm test --prefix server
 npm run eval --prefix server
-npm run eval --prefix server -- --json
+node server/benchmark.js
 npm run lint --prefix client
+npm run build --prefix client
+cd client
+npx playwright install chromium
+npx playwright test
 ```
 
-These scores describe the bundled fixture. The automated tests also cover upload isolation, persistence, deletion, ambiguous follow-ups, and the model tool protocol using a local stub. See the [evaluation methodology](docs/evaluation.md) and [GitHub Actions checks](https://github.com/Aana-1025/Folio/actions).
+## Working on Folio
 
-## Configuration
+For live editing, run `npm run dev --prefix server` and `npm run dev --prefix client` in two terminals. Open the address Vite prints. Its API proxy expects port 5000. If the production server says `Cannot GET /`, build the client first.
 
-Folio's default mode uses local keyword retrieval and extractive answers. To add generation, semantic search, or both to the Node.js setup, copy [`server/.env.example`](server/.env.example) to `server/.env`, set the desired options, and restart the server.
-
-| Optional feature | Environment variables | Endpoint requirements |
-| --- | --- | --- |
-| Model-generated answers | `CHAT_BASE_URL`, `CHAT_MODEL`, `CHAT_API_KEY` if required | OpenAI-compatible chat completions with JSON output. Set `CHAT_ENABLE_SEARCH_TOOL=false` if the endpoint lacks compatible function calling. |
-| Semantic search | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, `EMBEDDING_API_KEY` if required | OpenAI-compatible embeddings. Re-upload documents after changing the embedding endpoint or model to rebuild their vectors. |
-
-**Data and limits.** SQLite stores files and conversations locally. With a hosted chat provider, questions and retrieved passages go to that provider. A hosted embedding endpoint receives document chunks and search queries. A workspace ID grants access to its PDF and conversation, so keep Folio on a trusted local machine unless you add authentication and per-user access controls. Scanned PDFs need OCR before upload. For generated answers, the quote check verifies that the cited words exist in the source. Read the linked page to check the model's interpretation.
-
-## Development and API
-
-For hot reload, run `npm run dev --prefix server` and `npm run dev --prefix client` in separate terminals. Open the Vite URL. Its API proxy expects the backend on port 5000. If the production URL returns `Cannot GET /`, run the client build from the quick start.
+- [React and Vite](client/src) handle the chat, notebook and reader.
+- [Express routes](server/src/app.js) handle uploads, workspace access and questions.
+- [SQLite storage](server/src/store.js) keeps page passages and conversations together.
+- [Checks](.github/workflows/checks.yml) run on pushes and pull requests.
 
 <details>
-<summary>HTTP endpoints</summary>
+<summary>HTTP API</summary>
 
-| Method | Endpoint | Purpose |
+| Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | Check server readiness and configured modes |
-| POST | `/api/demo` | Create a workspace with the sample PDF |
-| POST | `/api/workspaces` | Upload a PDF in the multipart `pdf` field |
-| GET | `/api/workspaces/:id` | Read document metadata and recent turns |
-| GET | `/api/workspaces/:id/pdf` | Download the original PDF bytes |
-| POST | `/api/workspaces/:id/chat` | Send a JSON `question` and receive evidence or an insufficient-evidence result |
-| DELETE | `/api/workspaces/:id` | Delete the PDF and its conversation |
+| GET | `/api/health` | Check configured modes |
+| POST | `/api/demo` | Open the sample |
+| POST | `/api/workspaces` | Send one multipart `pdf` file. Add `?ocr=1` for scans. |
+| GET | `/api/workspaces/:id` | Read metadata and recent turns |
+| GET | `/api/workspaces/:id/pdf` | Retrieve the original PDF |
+| POST | `/api/workspaces/:id/chat` | Send JSON with a `question` of up to 600 characters. Request `application/x-ndjson` for progress and verified claims. |
+| DELETE | `/api/workspaces/:id` | Delete the workspace |
 
 </details>
 
-For a bug or question, [open a GitHub issue](https://github.com/Aana-1025/Folio/issues) with the reproduction steps. Use the demo document when possible.
+## Say hello
+
+If you catch a wrong citation, [open an issue](https://github.com/Aana-1025/Folio/issues) with the question, expected page and what happened. A tiny fictional example is perfect. Please keep personal documents private.
+
+For a contribution, branch from the latest version, add a test that shows the change, run the checks and open a pull request. Include a screenshot for a visual change.
+
+Made with care by **Antara Utane** · Scaler School of Technology ♡

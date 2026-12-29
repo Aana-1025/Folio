@@ -1,261 +1,871 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { request, workspacePath } from './api';
-
-const PdfViewer = lazy(() => import('./PdfViewer'));
-const starterQuestions = [
-  'How long do standard bike loans last?',
-  'Where can I return a bike after hours?',
-  'When will I receive my deposit refund?',
-];
-const recentKey = 'folio-workspaces-v1';
-const demoName = 'Harbor Bikes Field Guide.pdf';
-
-function readRecent() {
+import {
+  ArrowUpRight,
+  BookOpen,
+  CheckCheck,
+  ChevronRight,
+  Ellipsis,
+  FileText,
+  GripVertical,
+  Library,
+  LoaderCircle,
+  Moon,
+  Paperclip,
+  Plus,
+  Send,
+  Smile,
+  Sun,
+  Trash2,
+  Upload,
+  X,
+  Heart,
+  Search,
+  Download,
+  Columns2,
+  Copy,
+  NotebookPen,
+} from 'lucide-react';
+import '@fontsource-variable/nunito';
+const Viewer = lazy(() => import('./PdfViewer'));
+function read(k, initial) {
   try {
-    const value = JSON.parse(localStorage.getItem(recentKey) || '[]');
-    return Array.isArray(value) ? value.filter((item) => item?.id && typeof item.name === 'string') : [];
+    return JSON.parse(localStorage.getItem(k)) ?? initial;
   } catch {
-    return [];
+    return initial;
   }
 }
-
-function Landing({ recent, busy, error, onFile, onDemo, onOpen }) {
-  const [dragging, setDragging] = useState(false);
-  const fileInput = useRef(null);
-  return (
-    <main className="landing">
-      <div className="landing-inner">
-        <section className="intro">
-          <p className="eyebrow"><span className="status-dot" /> PDF research workspace</p>
-          <h1>Read with<br /><em>the source open.</em></h1>
-          <p className="intro-copy">Ask a question about a PDF. Follow the answer straight to the passage it came from.</p>
-          <button className="text-button" onClick={onDemo} disabled={busy}>Try the sample PDF <span aria-hidden="true">↗</span></button>
-        </section>
-        <section className="ingest-card" aria-labelledby="upload-title">
-          <div className="upload-heading">
-            <h2 id="upload-title">Open a document</h2>
-            <p>PDF up to 10 MB and 100 pages</p>
-          </div>
-          <button
-            className={`drop-area ${dragging ? 'is-dragging' : ''}`}
-            disabled={busy}
-            onDragOver={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              if (!busy) onFile(event.dataTransfer.files[0]);
-            }}
-            onClick={() => fileInput.current.click()}
-          >
-            <span className="file-mark" aria-hidden="true"><span>PDF</span></span>
-            <strong>{busy ? 'Opening document…' : 'Choose a PDF'}</strong>
-            <span>{busy ? 'Preparing it for search' : 'or drop it here'}</span>
-          </button>
-          <input
-            aria-label="PDF file"
-            type="file"
-            accept=".pdf,application/pdf"
-            hidden
-            ref={fileInput}
-            onChange={(event) => { onFile(event.target.files[0]); event.target.value = ''; }}
-          />
-          {busy && <p className="upload-note" role="status">Preparing the PDF workspace…</p>}
-          {error && <p className="error" role="alert">{error}</p>}
-          {recent.length > 0 && <div className="recent">
-            <h3>Recent documents</h3>
-            {recent.map((item) => (
-              <button key={item.id} onClick={() => onOpen(item.id)} disabled={busy}>
-                <span>{item.name}</span><span aria-hidden="true">↗</span>
-              </button>
-            ))}
-          </div>}
-        </section>
-      </div>
-    </main>
-  );
+function save(k, v) {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch {
+    return false;
+  }
+  return true;
 }
-
-function Turn({ turn, pending, onPage }) {
+const cat = <img src="/folio.svg" alt="" />;
+const demo = 'Harbor Bikes Field Guide.pdf';
+const questions = [
+  'How much is the deposit?',
+  'When will I receive my deposit refund?',
+  'What time do I have to return my bike?',
+];
+const format = (t) =>
+  t ? new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+const date = (t) => new Date(t).toLocaleDateString();
+const flatten = (t, name) =>
+  [
+    t.question,
+    ...(t.claims || []).map((c) => c.text + ' (' + name + ', p. ' + c.citation.page + ')'),
+    t.message,
+  ]
+    .filter(Boolean)
+    .join('\n');
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+  a.download = name + '.md';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function Turn({ turn, open, source, pending, bookmark, marked }) {
+  const [copied, setCopied] = useState(false);
   return (
-    <article className="turn">
-      <p className="question">{turn.question}</p>
-      <div className="answer">
-        <span className="answer-mark" aria-hidden="true">F</span>
-        <div className="answer-content">
-          <p className="answer-label">{pending ? 'Searching the PDF…' : turn.mode === 'model' ? 'Folio answer' : 'Folio · source evidence'}</p>
-          {turn.message && <p className="refusal">{turn.message}</p>}
-          {turn.claims?.map(({ text, citation }, index) => (
-            <div className="claim" key={index}>
-              <p>{text}</p>
-              <button className="citation" onClick={() => onPage(citation.page)}>
-                <span aria-hidden="true">↗</span> Page {citation.page}
+    <article>
+      <div className="mine">
+        <p>{turn.question}</p>
+        <small>
+          {format(turn.createdAt)}
+          {!pending && <CheckCheck size={18} />}
+        </small>
+      </div>
+      <div className="reply">
+        <div className="avatar">{cat}</div>
+        <div className="bubble">
+          {pending && <span role="status">{pending}</span>}
+          {turn.message && <p>{turn.message}</p>}
+          {turn.claims?.map(({ text, citation }, i) => (
+            <div key={i} className="claim">
+              <p>
+                {text
+                  .split(/(\bwithin [\w-]+ (?:business )?days\b)/gi)
+                  .map((part, j) => (j % 2 ? <b key={j}>{part}</b> : part))}
+              </p>
+              <button className="cite" title={citation.quote} onClick={() => open(citation)}>
+                <FileText />
+                Page {citation.page}
+                <ArrowUpRight />
               </button>
-              {turn.mode === 'model' && <details className="source-quote">
-                <summary>Read supporting passage</summary>
-                <blockquote>{citation.quote}</blockquote>
-              </details>}
+              {turn.mode === 'model' && (
+                <details>
+                  <summary>Source passage</summary>
+                  {citation.quote}
+                </details>
+              )}
             </div>
           ))}
-          {turn.notice && <p className="answer-notice">{turn.notice}</p>}
+          {turn.notice && <small>{turn.notice}</small>}
+          {!pending && (
+            <>
+              <div className="actions">
+                <button
+                  aria-label="Save answer"
+                  title="Save answer"
+                  aria-pressed={marked}
+                  onClick={bookmark}
+                >
+                  <Heart fill={marked ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  aria-label="Copy with citations"
+                  title="Copy with citations"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(flatten(turn, source.name));
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                    } catch {
+                      window.prompt('Copy your answer', flatten(turn, source.name));
+                    }
+                  }}
+                >
+                  {copied ? 'Copied' : <Copy />}
+                </button>
+              </div>
+              <small className="stamp">{format(turn.createdAt)}</small>
+            </>
+          )}
         </div>
       </div>
     </article>
   );
 }
-
-function Workspace({ document, turns, busy, error, onAsk, onDelete }) {
-  const [question, setQuestion] = useState('');
-  const [page, setPage] = useState(1);
-  const [panel, setPanel] = useState('chat');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const bottom = useRef(null);
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }); }, [turns, busy]);
-
-  function openPage(number) {
-    setPage(number);
-    setPanel('pdf');
-  }
-
-  async function submit(event) {
-    event.preventDefault();
-    const submitted = question.trim();
-    if (!submitted || busy) return;
-    setQuestion('');
-    if (!await onAsk(submitted)) setQuestion((current) => current || submitted);
-  }
-
-  return (
-    <main className="workspace">
-      <div className="document-bar">
-        <div className="document-name">
-          <span title={document.name}>{document.name}</span>
-          <span className="page-count">{document.pageCount} {document.pageCount === 1 ? 'page' : 'pages'}</span>
-        </div>
-        {confirmDelete ? (
-          <div className="delete-actions">
-            <button className="danger" disabled={Boolean(busy)} onClick={onDelete}>Confirm delete</button>
-            <button onClick={() => setConfirmDelete(false)}>Cancel</button>
-          </div>
-        ) : <button className="subtle-button" disabled={Boolean(busy)} onClick={() => setConfirmDelete(true)}>Delete PDF</button>}
-      </div>
-      <div className="mobile-tabs" aria-label="Workspace view">
-        <button aria-pressed={panel === 'chat'} onClick={() => setPanel('chat')}>Questions</button>
-        <button aria-pressed={panel === 'pdf'} onClick={() => setPanel('pdf')}>Source PDF</button>
-      </div>
-      <div className={`workspace-grid show-${panel}`}>
-        <section className="chat-panel" aria-label="Document questions">
-          <div className="messages" role="log" aria-label="Conversation">
-            {!turns.length && !busy && <div className="empty-chat">
-              <h1>Ask your PDF.</h1>
-              <p>Open a cited page to check the evidence yourself.</p>
-              {document.name === demoName && <div className="suggestions">
-                {starterQuestions.map((item) => <button key={item} onClick={() => onAsk(item)}>{item}<span aria-hidden="true">↗</span></button>)}
-              </div>}
-            </div>}
-            {turns.map((turn, index) => <Turn key={index} turn={turn} onPage={openPage} />)}
-            {typeof busy === 'string' && <Turn turn={{ question: busy }} pending onPage={openPage} />}
-            <div ref={bottom} />
-          </div>
-          <div className="composer-wrap">
-            {error && <p className="error" role="alert">{error}</p>}
-            <form className="composer" onSubmit={submit}>
-              <input aria-label="Ask about this PDF" placeholder="Ask about this PDF…" maxLength={600} value={question} onChange={(event) => setQuestion(event.target.value)} />
-              <button type="submit" disabled={Boolean(busy) || !question.trim()}>Ask <span aria-hidden="true">↑</span></button>
-            </form>
-          </div>
-        </section>
-        <section className="source-panel" aria-label="PDF viewer">
-          <Suspense fallback={<p className="viewer-note" role="status">Loading PDF viewer…</p>}>
-            <PdfViewer document={document} page={page} onPage={setPage} />
-          </Suspense>
-        </section>
-      </div>
-    </main>
-  );
-}
-
-export default function App() {
-  const [document, setDocument] = useState(null);
-  const [recent, setRecent] = useState(readRecent);
-  const [turns, setTurns] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const operation = useRef(false);
-
-  function saveRecent(items) {
+export default function App({ initial }) {
+  const key = 'folio-workspaces-v1' + (initial?.reader ? ':' + initial.reader : '');
+  const [today] = useState(() => date(Date.now()));
+  const [recent, setRecent] = useState(() => read(key, [])),
+    [source, setSource] = useState(),
+    [turns, setTurns] = useState([]);
+  const [target, setTarget] = useState({ page: 1 }),
+    [panel, setPanel] = useState('chat'),
+    [full, setFull] = useState(false);
+  const [question, setQuestion] = useState(''),
+    [busy, setBusy] = useState(''),
+    [error, setError] = useState(''),
+    [ocr, setOcr] = useState(false);
+  const [drawer, setDrawer] = useState(''),
+    [filter, setFilter] = useState(''),
+    [dark, setDark] = useState(() => read('night', false)),
+    [health, setHealth] = useState(initial);
+  const [compare, setCompare] = useState([]),
+    [results, setResults] = useState([]),
+    [note, setNote] = useState(''),
+    [saved, setSaved] = useState([]);
+  const [selection, setSelection] = useState(''),
+    [drag, setDrag] = useState(false),
+    [emoji, setEmoji] = useState(false);
+  const file = useRef(),
+    input = useRef(),
+    end = useRef(),
+    operation = useRef(),
+    split = useRef(),
+    dialog = useRef();
+  useEffect(() => {
+    const ping = () =>
+      request('/health')
+        .then(setHealth)
+        .catch(() => setHealth(false));
+    ping();
+    const timer = setInterval(ping, 30000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' });
+  }, [turns, busy, panel]);
+  useEffect(() => {
+    if (drawer) dialog.current.showModal();
+    else dialog.current.close();
+  }, [drawer]);
+  useEffect(() => {
+    function keys(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        setFilter('');
+        setDrawer('library');
+      }
+      if (e.key === 'Escape') {
+        setFull(false);
+        setEmoji(false);
+        setSelection('');
+      }
+    }
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, []);
+  function list(items) {
     setRecent(items);
-    try { localStorage.setItem(recentKey, JSON.stringify(items)); }
-    catch { /* The current workspace is usable if browser storage is disabled. */ }
+    if (!save(key, items))
+      setError('Browser storage is unavailable. This PDF may not appear in Recents.');
   }
-
-  async function run(task, status = true, onError) {
-    if (operation.current) return false;
-    operation.current = true;
-    setBusy(status);
-    setError('');
-    try { await task(); return true; }
-    catch (failure) { setError(failure.message); onError?.(failure); return false; }
-    finally { operation.current = false; setBusy(false); }
-  }
-
-  function activate(next, history = []) {
-    saveRecent([next, ...recent.filter((item) => item.id !== next.id)]);
-    setDocument(next);
+  function show(doc, history = [], citation) {
+    setDrawer('');
+    setQuestion('');
+    setFull(false);
+    setSelection('');
+    setEmoji(false);
+    setFilter('');
+    setResults([]);
+    setCompare([]);
+    setSource(doc);
     setTurns(history);
+    setPanel(citation ? 'pdf' : 'chat');
+    setTarget(citation || { page: 1 });
+    if (doc) {
+      list([doc, ...recent.filter((i) => i.id !== doc.id)]);
+      setNote(read('note' + doc.id, ''));
+      setSaved(read('stars' + doc.id, []));
+    }
   }
-
-  function openFile(file) {
-    if (!file) return;
-    if (!/\.pdf$/iu.test(file.name) && file.type !== 'application/pdf') return setError('Choose a PDF file.');
-    if (file.size > 10 * 1024 * 1024) return setError('Choose a PDF up to 10 MB.');
+  async function run(label, task) {
+    if (operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(label);
+    setError('');
+    try {
+      await task(controller.signal);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e.message);
+    } finally {
+      operation.current = null;
+      setBusy('');
+    }
+  }
+  function upload(pdf) {
+    if (!pdf) return;
+    if (!/\.pdf$/i.test(pdf.name) || pdf.size > 10485760) {
+      setError('Choose a PDF up to 10 MB.');
+      return;
+    }
     const body = new FormData();
-    body.append('pdf', file);
-    run(async () => activate(await request('/workspaces', { method: 'POST', body })));
+    body.append('pdf', pdf);
+    run(ocr ? 'Reading scanned pages…' : 'Indexing pages…', async (signal) =>
+      show(await request('/workspaces' + (ocr ? '?ocr=1' : ''), { method: 'POST', body, signal })),
+    );
   }
-
-  function openRecent(id) {
-    run(async () => {
-      const data = await request(workspacePath(id));
-      activate(data.document, data.turns);
-    }, true, (failure) => {
-      if (failure.status === 404) saveRecent(recent.filter((item) => item.id !== id));
+  function reopen(doc, citation) {
+    run('Opening…', async (signal) => {
+      try {
+        const data = await request(workspacePath(doc.id), { signal });
+        show(data.document, data.turns, citation || null);
+      } catch (e) {
+        if (e.status === 404) list(recent.filter((d) => d.id !== doc.id));
+        throw e;
+      }
     });
   }
-
-  function ask(question) {
-    return run(async () => {
-      const turn = await request(`${workspacePath(document.id)}/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
-      setTurns((history) => [...history, turn]);
-    }, question);
-  }
-
   function remove() {
-    run(async () => {
-      await request(workspacePath(document.id), { method: 'DELETE' });
-      saveRecent(recent.filter((item) => item.id !== document.id));
-      setDocument(null);
-      setTurns([]);
+    run('Deleting…', async () => {
+      await request(workspacePath(source.id), { method: 'DELETE' });
+      list(recent.filter((d) => d.id !== source.id));
+      save('note' + source.id, null);
+      save('stars' + source.id, null);
+      show();
     });
   }
-
+  function open(c) {
+    setTarget({ ...c, active: true });
+    setPanel('pdf');
+    setSelection('');
+  }
+  function ask(q) {
+    q = q.trim();
+    if (!q || busy) return;
+    setDrawer('');
+    setEmoji(false);
+    setFilter('');
+    setPanel('chat');
+    setFull(false);
+    setQuestion('');
+    run('ask', async (signal) => {
+      try {
+        const send = (doc) =>
+          request(
+            workspacePath(doc.id) + '/chat',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+              body: JSON.stringify({ question: q }),
+              signal,
+            },
+            (msg) => setStage(doc.id === source.id ? msg : 'Checking ' + doc.name + '…'),
+          );
+        const result = await send(source);
+        if (result.claims?.length) setTarget({ ...result.claims[0].citation, active: false });
+        if (compare.length) {
+          const rows = [{ doc: source, answer: result }];
+          for (const doc of compare) {
+            try {
+              rows.push({ doc, answer: await send(doc) });
+            } catch (e) {
+              rows.push({ doc, answer: { message: e.message } });
+            }
+          }
+          setResults(rows);
+          setDrawer('results');
+        }
+        setTurns((h) => [...h, result]);
+      } catch (e) {
+        setQuestion(q);
+        throw e;
+      }
+    });
+    setStage('Looking through the pages…');
+    setPending(q);
+  }
+  const [pending, setPending] = useState('');
+  const [stage, setStage] = useState('');
+  function menu(name) {
+    setFilter('');
+    setDrawer(name);
+  }
+  const starters =
+    source?.name === demo ? questions : [...(source?.suggestions || []), 'Summarize this PDF'];
+  function notes(value) {
+    setNote(value);
+    if (!save('note' + source.id, value)) setError('Could not save this note.');
+  }
+  function star(t) {
+    const id = t.createdAt || t.question;
+    const next = saved.includes(id) ? saved.filter((k) => k !== id) : [...saved, id];
+    setSaved(next);
+    save('stars' + source.id, next);
+  }
+  const mode =
+    health === false
+      ? 'Offline'
+      : !health
+        ? 'Connecting…'
+        : health.generation === 'configured'
+          ? 'Model enabled'
+          : source?.semantic && health.semanticSearch
+            ? 'Hybrid search'
+            : 'Online';
+  const err = error && (
+    <div className="error" role="alert">
+      {error}
+      <button onClick={() => setError('')} aria-label="Dismiss">
+        <X />
+      </button>
+    </div>
+  );
+  const wait = busy && busy !== 'ask' && (
+    <div className="wait" role="status">
+      <LoaderCircle />
+      {busy}
+      {busy !== 'Deleting…' && <button onClick={() => operation.current?.abort()}>Cancel</button>}
+    </div>
+  );
+  const theme = (
+    <button
+      title="Switch theme"
+      aria-label="Switch theme"
+      onClick={() => {
+        save('night', !dark);
+        setDark(!dark);
+      }}
+    >
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  );
   return (
-    <div className="app">
-      <header className="site-header">
-        <button className="wordmark" disabled={Boolean(busy)} onClick={() => { setDocument(null); setError(''); }}>
-          <span className="brand-mark" aria-hidden="true">F</span><span>Folio</span>
+    <div className={'app' + (dark ? ' night' : '')}>
+      <input
+        ref={file}
+        hidden
+        type="file"
+        accept=".pdf"
+        onChange={(e) => {
+          upload(e.target.files[0]);
+          e.target.value = '';
+        }}
+      />
+      <header>
+        <button
+          aria-label="Folio home"
+          className="brand"
+          disabled={!!busy}
+          onClick={() => {
+            setError('');
+            show();
+          }}
+        >
+          {cat}Folio
         </button>
-        {document && <button className="header-action" disabled={Boolean(busy)} onClick={() => { setDocument(null); setError(''); }}>＋ New PDF</button>}
+        {source ? (
+          <>
+            <button className="name" title="Library and notes" onClick={() => menu('library')}>
+              <FileText />
+              <b>{source.name}</b>
+              <span>
+                {source.pageCount} {source.pageCount === 1 ? 'page' : 'pages'}
+              </span>
+            </button>
+            <button className="pink" disabled={!!busy} onClick={() => show()}>
+              <Plus />
+              New PDF
+            </button>
+            <button
+              className="trash"
+              disabled={!!busy}
+              aria-label="Delete PDF"
+              onClick={() => menu('delete')}
+            >
+              <Trash2 />
+            </button>
+          </>
+        ) : (
+          <nav>
+            {theme}
+            <button onClick={() => menu('library')}>
+              <Library />
+              Library
+            </button>
+          </nav>
+        )}
       </header>
-      {document ? <Workspace key={document.id} document={document} turns={turns} busy={busy} error={error} onAsk={ask} onDelete={remove} /> : <>
-        <Landing recent={recent} busy={Boolean(busy)} error={error} onFile={openFile} onOpen={openRecent}
-          onDemo={() => run(async () => activate(await request('/demo', { method: 'POST' })))} />
-        <footer>Antara Utane <span aria-hidden="true">·</span> Scaler School of Technology</footer>
-      </>}
+      {!source ? (
+        <main className="home">
+          <div className="intro">
+            <div className="tag">
+              <BookOpen />
+              PDF research workspace
+            </div>
+            <h1>
+              Read with
+              <br />
+              <em>the source open.</em>
+            </h1>
+            <p>Ask a question. Follow the answer straight to the passage it came from.</p>
+            <button
+              className="pink"
+              disabled={!!busy}
+              onClick={() =>
+                run('Opening the field guide…', async (signal) =>
+                  show(await request('/demo', { method: 'POST', signal })),
+                )
+              }
+            >
+              Try the sample PDF <ArrowUpRight />
+            </button>
+          </div>
+          <section className="upload">
+            <div className="peek">{cat}</div>
+            <h2>Open a document</h2>
+            <p>PDF up to 10 MB and 100 pages</p>
+            <button
+              className={'drop ' + (drag ? 'drag' : '')}
+              disabled={!!busy}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDrag(true);
+              }}
+              onDragLeave={() => setDrag(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDrag(false);
+                upload(e.dataTransfer.files[0]);
+              }}
+              onClick={() => file.current.click()}
+            >
+              <Upload />
+              <b>Choose a PDF</b>or drop it here
+            </button>
+            <label>
+              <input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> Read
+              scanned pages with English OCR
+            </label>
+            {health && (health.semanticSearch || health.generation === 'configured') && (
+              <p>Configured providers may receive document text and questions.</p>
+            )}
+            {recent.length > 0 && (
+              <button className="last" onClick={() => reopen(recent[0])}>
+                <FileText />
+                <span>Resume {recent[0].name}</span>
+                <ChevronRight />
+              </button>
+            )}
+            {!drawer && (
+              <>
+                {err}
+                {wait}
+              </>
+            )}
+          </section>
+          <footer>
+            by Antara Utane <Heart size={15} />{' '}
+            {health?.generation === 'extractive' && !health.semanticSearch ? 'Local mode' : 'Folio'}
+          </footer>
+        </main>
+      ) : (
+        <main ref={split} className={'desk ' + panel + (full ? ' full' : '')}>
+          <div className="tabs">
+            <button aria-pressed={panel === 'chat'} onClick={() => setPanel('chat')}>
+              Questions
+            </button>
+            <button aria-pressed={panel === 'pdf'} onClick={() => setPanel('pdf')}>
+              Source PDF
+            </button>
+          </div>
+          <section className="left">
+            <div className="profile">
+              <div className="avatar">{cat}</div>
+              <div>
+                <strong>Folio</strong>
+                <span title="Connection and answer mode">
+                  <i className={health ? 'live' : ''} />
+                  {mode}
+                </span>
+              </div>
+              <button
+                aria-label="Workspace menu"
+                title="Library, notes and settings (Ctrl K)"
+                disabled={!!busy}
+                onClick={() => menu('library')}
+              >
+                <Ellipsis />
+              </button>
+            </div>
+            <div className="messages" role="log" aria-label="Conversation">
+              {!turns.length && busy !== 'ask' && (
+                <div className="introchat">
+                  <div className="avatar">{cat}</div>
+                  <h2>Ask your PDF</h2>
+                  <p>Choose a question or write your own.</p>
+                  {starters.map((q) => (
+                    <button key={q} onClick={() => ask(q)}>
+                      {q}
+                      <ArrowUpRight />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {turns.map((t, i) => (
+                <div key={i}>
+                  {t.createdAt &&
+                    (!i ||
+                      !turns[i - 1].createdAt ||
+                      date(turns[i - 1].createdAt) !== date(t.createdAt)) && (
+                      <span className="today">
+                        {date(t.createdAt) === today ? 'Today' : date(t.createdAt)}
+                      </span>
+                    )}
+                  <Turn
+                    turn={t}
+                    source={source}
+                    open={open}
+                    bookmark={() => star(t)}
+                    marked={saved.includes(t.createdAt || t.question)}
+                  />
+                </div>
+              ))}
+              {busy === 'ask' && <Turn turn={{ question: pending }} pending={stage} />}
+              <div ref={end} />
+            </div>
+            {!drawer && (
+              <>
+                {err}
+                {wait}
+              </>
+            )}
+            {compare.length > 0 && (
+              <button className="compare" onClick={() => menu('library')}>
+                <Columns2 /> Comparing {compare.length + 1} PDFs · Manage
+              </button>
+            )}
+            <form
+              className="composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(question);
+              }}
+            >
+              <div className="peek">
+                {cat}
+                <i />
+                <i />
+                <Heart size={13} />
+                <Heart size={10} />
+              </div>
+              <button
+                type="button"
+                title="Open another PDF"
+                aria-label="Attach PDF"
+                disabled={!!busy}
+                onClick={() => file.current.click()}
+              >
+                <Paperclip />
+              </button>
+              <input
+                maxLength="600"
+                ref={input}
+                placeholder="Ask about this PDF..."
+                aria-label="Ask about this PDF"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                disabled={busy === 'ask'}
+              />
+              <button aria-label="Emoji" type="button" onClick={() => setEmoji(!emoji)}>
+                <Smile />
+              </button>
+              {emoji && (
+                <div className="emoji">
+                  {['♡', '🌸', '🐱', '📖', '✨', '😊'].map((e) => (
+                    <button
+                      key={e}
+                      type="button"
+                      onClick={() => {
+                        setQuestion((question + e).slice(0, 600));
+                        setEmoji(false);
+                        input.current.focus();
+                      }}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button className="pink" disabled={!!busy || !question.trim()} aria-label="Send question">
+                <Send />
+              </button>
+            </form>
+          </section>
+          <div
+            className="split"
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId))
+                split.current.style.setProperty(
+                  '--left',
+                  Math.max(35, Math.min(65, (e.clientX / window.innerWidth) * 100)) + '%',
+                );
+            }}
+          >
+            <GripVertical />
+          </div>
+          <Suspense fallback={<p>Opening PDF…</p>}>
+            <Viewer
+              key={source.id}
+              source={source}
+              target={target}
+              navigate={(page) => open({ page })}
+              full={full}
+              toggle={() => setFull(!full)}
+              select={setSelection}
+            />
+          </Suspense>
+          {selection && (
+            <div className="select">
+              <button
+                onClick={() => {
+                  setFull(false);
+                  setPanel('chat');
+                  setQuestion(selection);
+                  setSelection('');
+                  input.current.focus();
+                }}
+              >
+                Ask about selection
+              </button>
+              <button
+                onClick={() => {
+                  notes(note + '\n> ' + selection + ' (p. ' + target.page + ')\n');
+                  setSelection('');
+                  menu('notes');
+                }}
+              >
+                Save to notes
+              </button>
+              <button aria-label="Clear selection" onClick={() => setSelection('')}>
+                <X />
+              </button>
+            </div>
+          )}
+        </main>
+      )}
+      <dialog
+        ref={dialog}
+        onCancel={() => setDrawer('')}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setDrawer('');
+        }}
+      >
+        <div className="drawer">
+          <div className="row">
+            <h2>
+              {
+                {
+                  library: 'Library',
+                  delete: 'Delete PDF?',
+                  notes: 'Notebook',
+                  results: 'Compare sources',
+                }[drawer]
+              }
+            </h2>
+            {theme}
+            <button aria-label="Close" onClick={() => setDrawer('')}>
+              <X />
+            </button>
+          </div>
+          {drawer === 'delete' && (
+            <>
+              <p>This removes {source.name}, its conversation and your local notes.</p>
+              <button className="pink" onClick={remove}>
+                Confirm delete
+              </button>
+              <button onClick={() => setDrawer('')}>Cancel</button>
+            </>
+          )}
+          {drawer === 'library' && (
+            <>
+              {source && (
+                <>
+                  <div className="row">
+                    <button onClick={() => menu('notes')}>
+                      <NotebookPen />
+                      Notes
+                    </button>
+                    <button onClick={() => ask('Summarize this PDF')}>
+                      <BookOpen />
+                      Overview
+                    </button>
+                    <button
+                      onClick={() =>
+                        download(
+                          source.name,
+                          [source.name, note, ...turns.map((t) => flatten(t, source.name))].join('\n\n'),
+                        )
+                      }
+                    >
+                      <Download />
+                      Export
+                    </button>
+                  </div>
+                  <p>
+                    {source.semantic && health?.semanticSearch
+                      ? 'Hybrid retrieval'
+                      : 'Keyword retrieval'}{' '}
+                    · {health?.generation === 'configured' ? 'Model configured' : 'Local excerpts'}
+                  </p>
+                </>
+              )}
+              <div className="row search">
+                <Search />
+                <input
+                  placeholder="Find a PDF or question"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+              </div>
+              {source && recent.length > 1 && (
+                <p>Check up to two other PDFs to ask the same question in each conversation.</p>
+              )}
+              {recent
+                .filter((d) => d.name.toLowerCase().includes(filter.toLowerCase()))
+                .map((d) => (
+                  <div className="row doc" key={d.id}>
+                    {source && d.id !== source.id && (
+                      <input
+                        type="checkbox"
+                        aria-label={'Compare ' + d.name}
+                        checked={compare.some((item) => item.id === d.id)}
+                        onChange={(e) =>
+                          setCompare(
+                            e.target.checked
+                              ? [...compare, d].slice(0, 2)
+                              : compare.filter((item) => item.id !== d.id),
+                          )
+                        }
+                      />
+                    )}
+                    <button onClick={() => reopen(d)} disabled={d.id === source?.id || !!busy}>
+                      <FileText />
+                      {d.name}
+                    </button>
+                  </div>
+                ))}
+              {!recent.length && <p>Your recent PDFs will appear here.</p>}
+              {compare.length > 0 && (
+                <button
+                  className="pink"
+                  onClick={() => {
+                    setDrawer('');
+                    setFull(false);
+                    setPanel('chat');
+                  }}
+                >
+                  Compare {compare.length + 1} PDFs
+                </button>
+              )}
+              {filter &&
+                turns
+                  .filter((t) => flatten(t, source.name).toLowerCase().includes(filter.toLowerCase()))
+                  .map((t, i) => (
+                    <button
+                      className="hit"
+                      key={i}
+                      onClick={() => {
+                        setDrawer('');
+                        if (t.claims.length) open(t.claims[0].citation);
+                        else setQuestion(t.question);
+                      }}
+                    >
+                      {flatten(t, source.name)}
+                    </button>
+                  ))}
+            </>
+          )}
+          {drawer === 'notes' && (
+            <>
+              <textarea
+                placeholder="Write a note…"
+                value={note}
+                onChange={(e) => notes(e.target.value)}
+              />
+              <p>Saved in this browser · {saved.length} starred</p>
+              {turns
+                .filter((t) => saved.includes(t.createdAt || t.question))
+                .map((t, i) => (
+                  <button
+                    className="hit"
+                    key={i}
+                    onClick={() => {
+                      setDrawer('');
+                      if (t.claims.length) open(t.claims[0].citation);
+                    }}
+                  >
+                    {flatten(t, source.name)}
+                  </button>
+                ))}
+            </>
+          )}
+          {drawer === 'results' &&
+            results.map(({ doc, answer }) => (
+              <div key={doc.id} className="hit">
+                <b>{doc.name}</b>
+                <p>{answer.message}</p>
+                {answer.claims?.map(({ text, citation }, i) => (
+                  <button key={i} onClick={() => reopen(doc, citation)}>
+                    {text} · Page {citation.page}
+                    <ArrowUpRight />
+                  </button>
+                ))}
+              </div>
+            ))}
+          {wait}
+          {err}
+        </div>
+      </dialog>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { normalize } from './pdf.js';
-import { contextualize, extractEvidence, retrieve } from './search.js';
+import { contextualize, extractEvidence, retrieve, summarize } from './search.js';
 
 const refusal = 'I couldn’t find enough evidence in this PDF to answer that question.';
 
@@ -10,7 +10,10 @@ export async function attachEmbeddings(chunks, embedder) {
   try {
     for (let i = 0; i < chunks.length; i += 32) {
       const batch = chunks.slice(i, i + 32);
-      const vectors = await embedder.embed(batch.map(({ text }) => text), deadline);
+      const vectors = await embedder.embed(
+        batch.map(({ text }) => text),
+        deadline,
+      );
       indexed.push(...batch.map((chunk, index) => ({ ...chunk, embedding: vectors[index] })));
     }
     return { chunks: indexed, embeddingProfile: embedder.profile };
@@ -27,13 +30,36 @@ function validateClaims(response, sources) {
     if (!source || typeof claim.text !== 'string' || typeof claim.quote !== 'string') return null;
     const text = normalize(claim.text);
     const quote = normalize(claim.quote);
-    if (!text || text.length > 650 || quote.length < 15 || quote.length > 500 || !source.text.includes(quote)) return null;
+    if (
+      !text ||
+      text.length > 650 ||
+      quote.length < 15 ||
+      quote.length > 500 ||
+      !source.text.includes(quote)
+    )
+      return null;
+    // A literal quotation alone does not establish the truth of a generated number.
+    const quantities = (value) =>
+      value
+        .toLowerCase()
+        .match(
+          /[$£€₹]?\d+(?:[.,:]\d+)*(?:%|\s?(?:a\.m\.|p\.m\.|hours?|days?|weeks?|months?|years?|minutes?)\b)?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gu,
+        ) || [];
+    const cited = quantities(quote);
+    if (quantities(text).some((n) => !cited.includes(n))) return null;
     claims.push({ text, citation: { page: source.page, quote } });
   }
   return claims;
 }
 
-export async function answerQuestion({ question, document, history, generator, embedder }) {
+export async function answerQuestion({
+  question,
+  document,
+  history,
+  generator,
+  embedder,
+  progress = () => {},
+}) {
   const previous = contextualize(question, history);
   let fallbackReason;
   let retrieval = 'keyword';
@@ -41,7 +67,10 @@ export async function answerQuestion({ question, document, history, generator, e
     let vector;
     if (embedder && document.embeddingProfile === embedder.profile) {
       try {
-        [vector] = await embedder.embed([context ? `${query}\nPrevious question: ${context}` : query], deadline);
+        [vector] = await embedder.embed(
+          [context ? `${query}\nPrevious question: ${context}` : query],
+          deadline,
+        );
         retrieval = 'hybrid';
       } catch {
         fallbackReason = 'Semantic search was unavailable. Keyword search was used.';
@@ -49,36 +78,61 @@ export async function answerQuestion({ question, document, history, generator, e
     }
     return retrieve(document.chunks, query, { previous: context, vector });
   }
-  const sources = await search(question, previous);
+  if (/^(summarize|summarise|overview)( this( pdf| document)?)?[.!?]?$/i.test(question)) {
+    const claims = summarize(document.chunks);
+    return {
+      question,
+      claims,
+      mode: 'extractive',
+      status: claims.length ? 'answered' : 'insufficient',
+      message: claims.length ? 'Selected passages from the first pages' : refusal,
+    };
+  }
+  progress('Looking through the pages…');
+  let sources = await search(question, previous);
   const base = () => ({ question, retrieval, usedContext: Boolean(previous) });
   if (generator && (sources.length || generator.canSearch)) {
     try {
       const context = sources.map(({ id, page, text }) => ({ id, page, text }));
       const available = new Map(context.map((chunk) => [chunk.id, chunk]));
+      progress('Reading the retrieved passages…');
       const response = await generator.generate({
         question,
         previous,
         sources: context,
         search: async (query, deadline) => {
-          const matches = (await search(query, '', deadline)).map(({ id, page, text }) => ({ id, page, text }));
+          progress('Checking another passage…');
+          const matches = (await search(query, '', deadline)).map(({ id, page, text }) => ({
+            id,
+            page,
+            text,
+          }));
           for (const match of matches) available.set(match.id, match);
           return matches;
         },
       });
       const claims = validateClaims(response, [...available.values()]);
       if (claims?.length) return { ...base(), status: 'answered', mode: 'model', claims };
-      if (claims) return { ...base(), status: 'insufficient', mode: 'model', claims: [], message: refusal };
+      if (claims)
+        return { ...base(), status: 'insufficient', mode: 'model', claims: [], message: refusal };
       fallbackReason = 'The model citation could not be verified. Source excerpts were used.';
     } catch {
       fallbackReason = 'The answer model was unavailable. Source excerpts were used.';
     }
   }
-  const evidence = extractEvidence(sources, question, previous);
+  const expanded = question.replace(/\bpuncture\b/gi, 'flat tire');
+  if (expanded !== question) sources = retrieve(document.chunks, expanded, { previous });
   const meta = { ...base(), mode: 'extractive', ...(fallbackReason && { notice: fallbackReason }) };
-  if (!evidence) return { ...meta, status: 'insufficient', claims: [], message: refusal };
-  return {
-    ...meta,
-    status: 'answered',
-    claims: [{ text: evidence.quote, citation: { page: evidence.chunk.page, quote: evidence.quote } }],
-  };
+  const parts = expanded.split(/\s+and\s+(?=when\b|how\b|what\b|where\b|who\b|why\b)/i).slice(0, 4);
+  const claims = [];
+  for (const [i, part] of parts.entries()) {
+    const hint = i ? parts[0] : previous;
+    const context = parts.length === 1 ? sources : retrieve(document.chunks, part, { previous: hint });
+    const evidence = extractEvidence(context, part, hint);
+    if (!evidence) return { ...meta, status: 'insufficient', claims: [], message: refusal };
+    const { quote, chunk } = evidence;
+    if (!claims.some((c) => c.text === quote))
+      claims.push({ text: quote, citation: { page: chunk.page, quote } });
+  }
+  return { ...meta, status: 'answered', claims };
 }

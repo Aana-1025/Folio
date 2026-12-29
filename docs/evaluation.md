@@ -12,3 +12,19 @@ The fixture is small. A perfect score here measures regression coverage on these
 ```sh
 npm --prefix server run eval -- --json
 ```
+
+## Additional checks
+
+Run `node server/benchmark.js` from the repository root. It creates ten fictional two-page PDFs covering a library, museum, workshop, orchid nursery, studio, train, residence, survey, bakery and trail. Each has eight source sentences and two unsupported questions. Each question starts with empty history. The benchmark exercises PDF creation, parsing, ranking and answer selection without a provider.
+
+A supported answer must cite the intended page, appear in the intended sentence and include the target phrase. An unsupported result must have no citations. The release run matched 77 of 80 answerable prompts and declined 20 of 20 unsupported prompts. Three answerable prompts received insufficient evidence.
+
+| Missed question | Evidence |
+| --- | --- |
+| Who takes questions? | Questions go to the host. |
+| When is watering done? | Watering occurs weekly. |
+| Where does luggage go? | Luggage goes overhead. |
+
+All ten PDFs share a simple layout and the questions are visible during development. These are regression examples, not an independent sample of real documents. The benchmark does not score OCR, generated summaries, semantic model quality or dense tables.
+
+The 14 additional regression cases run inside `npm test --prefix server`. They include contradictory amounts from a model stub, paraphrases, a short answer and a two-part question. The Playwright tests exercise the real viewer, mobile layout, notes, persistence, deletion, comparison and Markdown export.

@@ -9,8 +9,8 @@ import { makePdf } from '../src/demo.js';
 import { maxBytes } from '../src/pdf.js';
 import { createStore } from '../src/store.js';
 
-async function launch(t, { store = createStore(':memory:'), generator } = {}) {
-  const server = createApp({ store, generator }).listen(0, '127.0.0.1');
+async function launch(t, { store = createStore(':memory:'), generator, users } = {}) {
+  const server = createApp({ store, generator, users }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
@@ -64,7 +64,9 @@ test('rejects malformed, oversized and over-page-limit uploads and invalid quest
   assert.equal((await upload(api, Buffer.from('fake'))).status, 415);
   assert.equal((await upload(api, Buffer.from('%PDF-1.4\ninvalid'))).status, 422);
   assert.equal((await upload(api, Buffer.alloc(maxBytes + 1))).status, 413);
-  const tooMany = makePdf(Array.from({ length: 101 }, () => ({ title: 'Extra page', text: ['Extra text.'] })));
+  const tooMany = makePdf(
+    Array.from({ length: 101 }, () => ({ title: 'Extra page', text: ['Extra text.'] })),
+  );
   assert.equal((await upload(api, tooMany)).status, 422);
   assert.equal((await ask(api, 'missing', 1)).status, 400);
   assert.equal((await ask(api, 'missing', 'Valid question?')).status, 404);
@@ -96,11 +98,15 @@ test('follow-up history survives database reopen and delete cascades to turns', 
 test('serializes questions and deletion while a model answer is in flight', async (t) => {
   const entered = Promise.withResolvers();
   const release = Promise.withResolvers();
-  const api = await launch(t, { generator: { generate: async () => {
-    entered.resolve();
-    await release.promise;
-    return { claims: [] };
-  } } });
+  const api = await launch(t, {
+    generator: {
+      generate: async () => {
+        entered.resolve();
+        await release.promise;
+        return { claims: [] };
+      },
+    },
+  });
   const demo = await (await api('/demo', { method: 'POST' })).json();
   const pending = ask(api, demo.id, 'When will I receive my deposit refund?');
   try {
@@ -112,4 +118,21 @@ test('serializes questions and deletion while a model answer is in flight', asyn
   }
   assert.equal((await pending).status, 200);
   assert.equal((await api(`/workspaces/${demo.id}`, { method: 'DELETE' })).status, 204);
+});
+
+test('configured users cannot open or delete another reader’s workspace', async (t) => {
+  const api = await launch(t, { users: { alice: 'one', bob: 'two' } });
+  const headers = (pair) => ({ Authorization: 'Basic ' + Buffer.from(pair).toString('base64') });
+  assert.equal((await api('/health')).status, 401);
+  const doc = await (await api('/demo', { method: 'POST', headers: headers('alice:one') })).json();
+  const path = '/workspaces/' + doc.id;
+  for (const [suffix, method] of [
+    ['', 'GET'],
+    ['/pdf', 'GET'],
+    ['/chat', 'POST'],
+    ['', 'DELETE'],
+  ]) {
+    assert.equal((await api(path + suffix, { method, headers: headers('bob:two') })).status, 404);
+  }
+  assert.equal((await api(path, { headers: headers('alice:one') })).status, 200);
 });

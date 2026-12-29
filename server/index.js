@@ -4,9 +4,12 @@ import { createEmbedder, createGenerator } from './src/provider.js';
 import { createStore } from './src/store.js';
 
 const env = process.env;
-const store = createStore(env.DATABASE_PATH || fileURLToPath(new URL('./data/folio.sqlite', import.meta.url)));
+const store = createStore(
+  env.DATABASE_PATH || fileURLToPath(new URL('./data/folio.sqlite', import.meta.url)),
+);
 const app = createApp({
   store,
+  users: JSON.parse(env.FOLIO_USERS || '{}'),
   embedder: createEmbedder(env),
   generator: createGenerator(env),
   dist: fileURLToPath(new URL('../client/dist', import.meta.url)),
