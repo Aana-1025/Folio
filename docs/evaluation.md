@@ -41,6 +41,21 @@ On my first pass, seven of the first 16 questions missed the required evidence. 
 
 Run the normal build steps from the README first. From `client/`, set `FOLIO_PDF_DIR` to the absolute folder containing those five files and run `npx playwright test`. To test Pages, build it first and also set `FOLIO_PAGES=1`. The public documents are optional, downloaded separately and excluded from routine CI.
 
-### What was simulated
+## Testing explanations and sync
 
-The [sync test](../client/e2e/sync.spec.mjs) opens two isolated browser profiles. A simulated remoteStorage service handles discovery, authorization, uploads and downloads. Folder tests use the browser’s private file system. These checks cover Folio's side of sync, without signing into a real cloud account. The [coach tests](../client/e2e/coach.spec.mjs) simulate the browser language model, including a response with an incorrect number. MiniLM runs for real in the Pages tests. The suite does not measure the quality of a particular browser’s generated explanations.
+The [portable tutor tests](../client/e2e/portable.spec.mjs) disable the browser’s built-in AI and load the actual FLAN-T5 model from Folio. They check the amount and refund condition, try both explanation styles, then block the model files to check that a reading guide is still available. The [browser AI tests](../client/e2e/coach.spec.mjs) use a simulated Prompt API to exercise failure cases such as an invented amount. MiniLM runs in the Pages suite. These checks don't establish that every generated explanation is correct.
+
+The [account test](../client/e2e/account.spec.mjs) starts [Armadietto](https://github.com/remotestorage/armadietto) on the test machine and creates one temporary account. Two browser profiles sign in through its authorization form. A reverse proxy forwards the test hostname to the server, which handles discovery, access tokens and file storage. The test checks a note in both directions and a flashcard rating, disconnects the profiles and removes the temporary store. The same test runs on a GitHub-hosted runner. It doesn't exercise a public provider’s network or a desktop sync client.
+
+The separate [sync tests](../client/e2e/sync.spec.mjs) use a simulated service and the browser’s private file system. To repeat the real account and browser engine checks, install the normal dependencies first and start from the repository root.
+
+```sh
+npm ci --ignore-scripts --prefix checks/remote
+npm run build:pages --prefix client
+cd client
+npx playwright install chromium firefox webkit
+FOLIO_PAGES=1 FOLIO_RS=1 npx playwright test account.spec.mjs
+FOLIO_PAGES=1 npx playwright test portable.spec.mjs --browser=all
+```
+
+In PowerShell, set `$env:FOLIO_PAGES='1'` and `$env:FOLIO_RS='1'` before running the two test commands starting with `npx`. To run the full suite with the public PDFs, set `FOLIO_PDF_DIR` as described above and run `npx playwright test`.

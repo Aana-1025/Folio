@@ -92,8 +92,10 @@ async function index(file, scan, signal, progress) {
   }
 }
 
-// Keep the Blob out of the serialised Recents list. React-PDF reads it directly.
-function documentFor({ metadata, file }) {
+// WebKit can reject Blob writes to IndexedDB, especially in private windows.
+// Persist bytes and accept the Blob format used by older workspaces on read.
+function documentFor({ metadata, file, bytes }) {
+  file ??= new Blob([bytes], { type: 'application/pdf' });
   return Object.defineProperty({ ...metadata }, 'file', { value: file });
 }
 
@@ -115,9 +117,10 @@ export async function localRequest(path, { method = 'GET', body, signal } = {}, 
       pageCount,
       suggestions: suggestions(chunks),
     };
-    const row = { metadata, file, chunks, turns: [] };
+    const row = { metadata, bytes: await file.arrayBuffer(), chunks, turns: [] };
+    signal?.throwIfAborted();
     await transaction('readwrite', (s) => s.add(row, id));
-    return documentFor(row);
+    return documentFor({ metadata, file });
   }
   const [, , id, action] = path.split('/');
   if (method === 'DELETE') return transaction('readwrite', (s) => s.delete(id));

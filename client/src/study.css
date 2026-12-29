@@ -618,3 +618,37 @@
     padding-bottom: 0.75em;
   }
 }
+.tutor .draft {
+  white-space: pre-line;
+}
+.tutor label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6em;
+}
+.tutor select {
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--wine);
+  font: inherit;
+  border: 1px solid var(--line);
+  padding: 0.38em;
+}
+.tutor .studyrow button {
+  flex: auto;
+}
+.tutor .studyrow button:not(.pink) {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--wine);
+}
+.tutor [role='status'] {
+  line-height: 1.4;
+}
+@media (max-width: 420px) {
+  .coach .tutor .studyrow button {
+    min-height: 40px;
+  }
+}

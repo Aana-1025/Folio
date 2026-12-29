@@ -18,14 +18,16 @@ jobs:
           cache-dependency-path: |
             client/package-lock.json
             server/package-lock.json
+            checks/remote/package-lock.json
       - run: npm ci --prefix server
       - run: npm ci --ignore-scripts --prefix client
+      - run: npm ci --ignore-scripts --prefix checks/remote
       - run: npm test --prefix server
       - run: npm run eval --prefix server
       - run: npm run lint --prefix client
       - run: npm run build --prefix client
       - run: node server/benchmark.js
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
         working-directory: client
       - run: npx playwright test
         working-directory: client
@@ -34,7 +36,15 @@ jobs:
         working-directory: client
         env:
           FOLIO_PAGES: '1'
+          FOLIO_RS: '1'
         run: npx playwright test
+      - name: Check local AI on Firefox and WebKit
+        working-directory: client
+        env:
+          FOLIO_PAGES: '1'
+        run: |
+          npx playwright test portable.spec.mjs --browser=firefox
+          npx playwright test portable.spec.mjs --browser=webkit
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:

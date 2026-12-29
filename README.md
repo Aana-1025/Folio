@@ -17,7 +17,7 @@ You can also open your own PDF. The live demo reads it on your device and saves 
 
 ## Run it locally
 
-You'll need **Node.js 22.13 or newer in the 22.x series** and npm. The sample and local search work without an API key.
+You'll need **Node.js 22.13 or newer in the 22.x series** and npm. The sample and local search work without an API key. The first build needs internet access to download the pinned model files from Hugging Face. Later builds reuse verified files in `client/node_modules/.cache/folio`.
 
 ```sh
 git clone https://github.com/Aana-1025/Folio.git
@@ -71,13 +71,15 @@ The cards use sentences from your PDF. A very short or messy scan may give you f
 
 Click **Explain** beside an answer or a revealed flashcard. You can also select a sentence in the PDF or type *“Explain when I get my money back in simple words”* in the sample. Folio keeps the original in view, breaks out conditions, amounts or deadlines, and offers a little recall question when it can. Try the links beneath the explanation to see what the surrounding pages add.
 
-MiniLM can find related passages on your device. Where the [browser Prompt API](https://developer.chrome.com/docs/ai/prompt-api) is available, **Explain simply** and **Step by step** can also write a short explanation from the selected passage. Your browser may need a separate model download. Folio checks for some changed numbers and reversed restrictions. Please double-check the wording on the cited page. These checks can miss mistakes.
+Choose **Explain simply** or **Step by step**. On modern browsers with WebAssembly, [FLAN-T5 Small](https://huggingface.co/Xenova/flan-t5-small) runs on your device. It loads up to 120 MB from Folio the first time you ask it to explain something. If your browser offers its own [on-device AI](https://developer.chrome.com/docs/ai/prompt-api), you can choose that too.
+
+I keep the original sentence right above the explanation so you can check the wording. Folio looks for changed amounts, time limits and restrictions, but it can still miss mistakes. If the download fails or Folio rejects the wording, you can still use the reading guide built from the passage.
 
 ## Take your notebook with you
 
 I like keeping the PDF on my laptop and revising on another device. Sync is optional for each PDF. Open the **same PDF file** on each device and choose **Notebook → Automatic cloud sync**. Pick one method on both devices.
 
-- **Choose synced folder** in a browser that supports directory access. Pick the same private OneDrive, Dropbox or Google Drive folder on each computer. Your drive app moves the files between computers. You may need to grant folder access again after a restart.
+- **Choose synced folder** in a browser that supports directory access. Pick the same private OneDrive, Dropbox or Google Drive folder on each computer. Your drive app moves the files between computers. “Folder updated” means the local write succeeded. Check your drive app to see whether the upload finished. You may need to grant folder access again after a restart.
 - **Connect account** with a [remoteStorage](https://remotestorage.io/) address. Approve Folio at your provider. Sign in there, never in Folio.
 
 While the document is open, Folio saves edits automatically and checks for changes every 5 seconds for folders or 20 seconds for accounts. Offline changes stay in your browser. Reopen the document to resume. Simultaneous note edits are kept side by side. Each card keeps its latest rating.
@@ -88,7 +90,7 @@ While the document is open, Folio saves edits automatically and checks for chang
 
 The public site searches on your device. It checks the subject, units and conditions before showing a passage, and can show a general rule alongside an exception.
 
-**Optional on-device semantic search** uses [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) with [Transformers.js](https://github.com/huggingface/transformers.js) to rerank up to 48 candidate passages. The first use loads about 46 MB from the same site. If it fails, keyword search still works. The Pages build downloads a pinned model revision and [checks the files](client/model-assets.mjs) before publishing. Both the model and Transformers.js use Apache 2.0.
+**Optional on-device semantic search** uses [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2) with [Transformers.js](https://github.com/huggingface/transformers.js) to rerank up to 48 candidate passages. The first use loads about 46 MB from the same site. If it fails, keyword search still works. The Pages build downloads a pinned model revision and [checks the files](client/model-assets.mjs) before publishing. Both models and Transformers.js use Apache 2.0.
 
 The local Node version works like this.
 
@@ -136,9 +138,9 @@ The original demo worked beautifully with the exact questions I wrote for it. Th
 | Correct passage and page across ten extra synthetic PDFs | 80/80 |
 | Unsupported questions declined on those PDFs | 20/20 |
 | Questions across five public PDFs | 15/15 cited · 5/5 declined |
-| Browser suite with public fixtures | 15/15 local server · 16/16 Pages |
+| Browser suite with public fixtures | 19/19 local server · 20/20 Pages |
 
-These are small, repeatable checks. They don't measure accuracy on arbitrary PDFs or a live model. I wrote up the [method and limitations](docs/evaluation.md).
+I also run the explanation tests in Chromium, Firefox and WebKit, and sync notes and a card rating between two browser profiles using a temporary Armadietto account. These small checks don't measure accuracy on arbitrary PDFs. I wrote up the [method and limitations](docs/evaluation.md).
 
 ```sh
 npm test --prefix server

@@ -1,0 +1,8 @@
+{
+  "name": "folio-cloud-check",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "armadietto": "0.6.7"
+  }
+}

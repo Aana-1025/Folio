@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Sparkles, BookOpen } from 'lucide-react';
 import { walkthrough, connections, tutor } from './coach';
+import { portable, faithful, explainParts } from './portable';
 import { cardsFor } from './deck';
 export default function Coach({ quote, page, chunks, semantic, open, save, enable }) {
   const [ai, setAi] = useState(''),
@@ -9,6 +10,10 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
     [notice, setNotice] = useState('');
   const [related, setRelated] = useState([]),
     [ranked, setRanked] = useState(false);
+  const [engine, setEngine] = useState('');
+  const [choice, setChoice] = useState('');
+  const native = ai === 'available' || ai === 'downloadable' || ai === 'downloading';
+  const useNative = native && (choice ? choice === 'native' : ai === 'available');
   const abort = useRef();
   const rows = useMemo(() => connections(quote, page, chunks), [quote, page, chunks]);
   const card = useMemo(() => cardsFor([{ page, text: quote }])[0], [page, quote]);
@@ -48,11 +53,36 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
     setNotice('');
     setDraft('');
     try {
-      const result = await tutor(quote, style, controller.signal, setBusy);
-      if (result) setDraft(result);
-      else setNotice('I couldn’t verify that wording. Use the source breakdown below.');
+      if (useNative) {
+        const result = await tutor(quote, style, controller.signal, setBusy);
+        if (result) {
+          setDraft(result);
+          setEngine('AI explanation');
+        } else setNotice('I couldn’t verify that wording. Use the source breakdown below.');
+      } else {
+        const result = await portable(quote, style, controller.signal, setBusy);
+        const usable = faithful(result, quote) && result.toLowerCase() !== quote.toLowerCase();
+        const detail = explainParts(quote, style);
+        if (usable) {
+          const simple =
+            style === 'simple' && walkthrough(result).length > 1 ? explainParts(result, style) : result;
+          setDraft(style === 'steps' && detail !== quote ? result + '\n\n' + detail : simple);
+          setEngine('AI explanation · FLAN-T5');
+        } else {
+          setDraft(detail);
+          setEngine('Source-based explanation');
+          setNotice(
+            'FLAN-T5 couldn’t improve the wording reliably. This guide uses the passage directly.',
+          );
+        }
+      }
     } catch {
-      setNotice('Local writing stopped. Your source breakdown is still here.');
+      if (controller.signal.aborted) setNotice('Stopped.');
+      else {
+        setNotice('The local model could not load. Try again or use this reading guide.');
+        setEngine('Source-based explanation');
+        setDraft(explainParts(quote, style));
+      }
     } finally {
       setBusy('');
     }
@@ -67,13 +97,32 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
         <button onClick={() => save({ page, quote })}>Save original</button>
       </div>
       <blockquote>{quote}</blockquote>
-      {ai && ai !== 'unavailable' && quote.length <= 2800 && (
+      {quote.length <= 2800 && (
         <div className="tutor">
+          {native && (
+            <label>
+              On-device model
+              <select
+                disabled={!!busy}
+                value={useNative ? 'native' : 'portable'}
+                onChange={(e) => {
+                  setChoice(e.target.value);
+                  setDraft('');
+                  setNotice('');
+                }}
+              >
+                <option value="portable">FLAN-T5</option>
+                <option value="native">Browser AI</option>
+              </select>
+            </label>
+          )}
           <p>
-            {ai === 'available'
-              ? 'Write an explanation with the AI on this device.'
-              : 'Your browser may download its on-device AI model (several GB).'}{' '}
-            Check the result against the original.
+            {useNative
+              ? ai === 'available'
+                ? 'Your browser’s AI is ready.'
+                : 'Your browser may download several GB.'
+              : 'FLAN-T5 · up to 120 MB on first use.'}{' '}
+            Your text stays on this device.
           </p>
           {busy ? (
             <button onClick={() => abort.current.abort()}>{busy} · Cancel</button>
@@ -88,8 +137,10 @@ export default function Coach({ quote, page, chunks, semantic, open, save, enabl
           )}
           {draft && (
             <div className="fact" role="status">
-              <b>AI explanation · check against page {page}</b>
-              <p>{draft}</p>
+              <b>
+                {engine} · check against page {page}
+              </b>
+              <p className="draft">{draft}</p>
             </div>
           )}
           {notice && <p role="status">{notice}</p>}
