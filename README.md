@@ -3,13 +3,17 @@
 <h1 align="center">Folio</h1>
 <p align="center"><b>Ask a PDF a question. Keep the answer and the page together.</b><br>by Antara Utane</p>
 
-<p align="center"><a href="docs/folio-demo.mp4">Watch the demo</a> · <a href="#run-it-locally">Quick start</a> · <a href="#try-it-with-me">Try the sample</a> · <a href="#how-i-test-it">Evaluation</a></p>
+<p align="center"><strong><a href="https://aana-1025.github.io/Folio/">Open the live demo</a></strong> · <a href="docs/folio-demo.mp4">Watch the walkthrough</a> · <a href="#run-it-locally">Quick start</a> · <a href="#how-i-test-it">Evaluation</a></p>
 
 I built Folio for the moment when I read an answer and immediately want to ask, *“Wait, where did it say that?”*
 
 Click a page number and the PDF opens beside the conversation, with the words Folio used highlighted in pink. You can keep reading around the quote, save a thought, or bring in another document and ask the same question there.
 
-![Folio showing a deposit refund question beside the highlighted passage on page four](docs/folio-workspace.png)
+[![Folio showing a deposit refund question beside the highlighted passage on page four](docs/folio-workspace.png)](https://aana-1025.github.io/Folio/)
+
+**[Try Folio in your browser](https://aana-1025.github.io/Folio/)** and choose **Try the sample PDF**. My favorite question to start with is *“What time do I have to return my bike?”* The answer sits right below a different time on the same page.
+
+You can also open your own PDF. The live demo reads it on your device and saves the PDF, the last 100 turns, and your notes in this browser. Clearing site data removes them. English OCR downloads its reading files on first use. For optional model answers, embeddings or SQLite storage, use the local setup below.
 
 ## Run it locally
 
@@ -96,7 +100,7 @@ The original demo worked beautifully with the exact questions I wrote for it. Th
 | Harbor Bikes evaluation | 15/15 |
 | Correct passage and page across ten extra synthetic PDFs | 77/80 |
 | Unsupported questions declined on those PDFs | 20/20 |
-| Browser flows | 2/2 |
+| Browser flows | 3/3 on each build |
 
 These are small, repeatable checks. They don't measure accuracy on arbitrary PDFs or a live model. I wrote up the [method, missed questions and limitations](docs/evaluation.md).
 
@@ -110,6 +114,8 @@ cd client
 npx playwright install chromium
 npx playwright test
 ```
+
+To preview the GitHub Pages version from the repository root, run `npm run build:pages --prefix client`, then `npm run preview --prefix client -- --outDir dist-pages --base /Folio/`. Open the printed address with `/Folio/` at the end. The [deployment workflow](.github/workflows/checks.yml) tests both versions and publishes the browser build after checks pass on `main`.
 
 ## Working on Folio
 
